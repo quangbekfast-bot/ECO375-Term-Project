@@ -3,13 +3,14 @@
 Inputs : data/_10_work/finbert_labels.csv.gz         (from finbert_colab.ipynb: headline_id, label, p_*)
          data/_10_work/article_headline_map.csv.gz    (from 10a: ticker, date, headline_id; one row per article)
          data/panel_weekly_filtered_2018-03_2020-02.csv
-Output : the same weekly panel with four new columns (file rewritten in place, plus a fresh .csv.gz):
+Output : the same panel with four new columns (file rewritten in place, plus a fresh .csv.gz):
            agg_positive, agg_negative, agg_neutral   articles in the ticker-week with that label
            agg_unscored                              articles whose headline has no label (should be 0)
          Blank wherever n_articles is blank (block outside the ticker's news coverage).
 Check  : agg_positive + agg_negative + agg_neutral + agg_unscored == n_articles in every row with news coverage.
 
-    python 10b_merge_sentiment.py                       # default files
+    python 10b_merge_sentiment.py                       # weekly panel (default)
+    python 10b_merge_sentiment.py --freq monthly        # monthly panel
     python 10b_merge_sentiment.py --labels other.csv.gz --out test.csv   # e.g. a test run
 """
 import argparse, gzip, shutil
@@ -20,13 +21,17 @@ import pandas as pd
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 W = DATA / "_10_work"
-ANCHOR, L = pd.Timestamp("2018-03-03"), 7          # same weekly blocks as step 7
+ANCHOR = pd.Timestamp("2018-03-03")                # same blocks as step 7 (7-day weeks, 30-day months)
 
 ap = argparse.ArgumentParser()
+ap.add_argument("--freq", choices=["weekly", "monthly"], default="weekly")
 ap.add_argument("--labels", default=str(W / "finbert_labels.csv.gz"))
-ap.add_argument("--panel", default=str(DATA / "panel_weekly_filtered_2018-03_2020-02.csv"))
+ap.add_argument("--panel", default=None)
 ap.add_argument("--out", default=None)
 a = ap.parse_args()
+L = 7 if a.freq == "weekly" else 30
+if a.panel is None:
+    a.panel = str(DATA / f"panel_{a.freq}_filtered_2018-03_2020-02.csv")
 out = Path(a.out) if a.out else Path(a.panel)
 
 lab = pd.read_csv(a.labels, usecols=["headline_id", "label"])
