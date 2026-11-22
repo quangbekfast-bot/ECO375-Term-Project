@@ -65,3 +65,7 @@ ECO375 Term Project/
 # SEC bulk downloads (~3 GB) and step-9 intermediate files
 SEC DATA/
 Panel Build/data/_09_work/
+
+# working copies of the panels for Stata (originals are in Panel Build/data; the weekly panel is over 100 MB)
+Regression Stata/*.csv
+Regression Stata/*.dta

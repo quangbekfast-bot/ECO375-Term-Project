@@ -1,0 +1,451 @@
+%% Preamble of common setup and packages
+
+% Change font size and document type here
+\documentclass[11pt]{article}
+
+% Add packages here
+\usepackage{abstract, geometry, float, natbib, chngcntr, import, setspace, hyperref, amsmath, booktabs, adjustbox, arydshln, calc, subcaption, booktabs, multirow, enumitem, comment, hyperref}
+
+\usepackage{hyperref}
+
+% Added for the methodology section: colours for review flags, extra math symbols
+\usepackage{xcolor, amssymb}
+\usepackage{tikz}
+% Blue = text written by Claude (flag for review). To print everything in black, change the next line to:
+%   \newcommand{\cw}[1]{#1}   and delete the \color{blue} lines in Appendix 1
+\newcommand{\cw}[1]{{\color{blue}#1}}
+\usetikzlibrary{arrows.meta, positioning, calc}
+% Review markers. To remove all flags before submission, replace the two lines below with:
+%   \newcommand{\flag}[1]{}      \newcommand{\filled}[1]{#1}
+\newcommand{\flag}[1]{{\color{red!75!black}\small [\textbf{Flag:} #1]}}
+\newcommand{\filled}[1]{{\color{blue!70!black}#1}}   % text filled into a blank left in the draft
+
+
+% Change margins here
+\geometry{left=1in,right=1in,top=1.0in,bottom=1.0in}
+
+% Change Title of Paper here
+\title{\bf{Does Abnormal Attention Predict US Equity Returns?}}
+
+% Start document
+\begin{document}
+
+%% Setup a title page
+\begin{titlepage}
+
+% Change author info here
+\author{Malak Elsayed \\ Johan Sajan \\ Richard Pham\thanks{Contact email: \href{mailto:email@mail.utoronto.ca}{richardp.pham@mail.utoronto.ca}, \href{mailto:email@mail.utoronto.ca}{email2@mail.utoronto.ca}, \href{mailto:email@mail.utoronto.ca}{email2@mail.utoronto.ca}. We would like to thank Professor Eduardo, Teaching Assistants Tishma and Felix  for their guidance and support throughout this project. Thanks also to Peer 1 and Peer 2 for comments. All remaining errors are our own.}  \\ Department of Economics, University of Toronto \\ ECO375: Applied Econometrics I \\ Professor Eduardo Augusto Souza Rodrigues}
+\date{\today}
+\maketitle
+
+
+\thispagestyle{empty} % remove page 0 from abstract
+\setcounter{page}{0}
+\begin{abstract}
+\linespread{1.25} % Spacing for title page
+\selectfont
+\noindent 
+% LaTeX Exercise: Add an extra sentence somewhere in the abstract
+ECO375 students are required to complete a term project. It can be done individually, in pairs, or in groups of three (but not more than that). It is usually due one week after the last lecture of the semester (the exact date will be mentioned in the syllabus). Use this space to discuss the abstract of your paper. You will apply the econometric methodologies covered in this course on a real dataset to answer a research question of your choice. The abstract is a very concise summary of a paper, typically consists of 100 - 300 words. Ideally the abstract should contain the motivation, research question, approach, and key results. 
+\end{abstract}
+\end{titlepage}
+
+\pagebreak % Use this command to start a new page
+
+\doublespacing % Double space main text
+
+% LaTeX Exercise: Try adding another section in the paper (e.g. Theoretical Model)
+
+\section{Introduction}
+The relationship between investor attention and stock returns is an important question in financial economics, particularly as financial information becomes increasingly accessible through online news platforms and digital media. Investors are exposed to a growing volume of information about publicly traded companies, and changes in the amount of coverage a firm receives may influence how market participants process information and make investment decisions. However, increased attention does not necessarily translate into higher future returns. News coverage may contribute to price discovery by bringing new information to investors, but it may also respond to stock price movements that have already occurred. Distinguishing between these possibilities is important for understanding whether media attention contains independent information about stock performance or primarily reflects the market's reaction to existing developments.
+
+Existing research suggests that investor attention can influence the relationship between information and stock prices, although its effects may depend on the source and nature of that attention. Institutional investors may process information differently from retail investors, while online discussions and financial news coverage can capture different dimensions of investor behaviour. In particular, the volume of attention directed towards a company is conceptually distinct from the sentiment expressed in the information surrounding it. A company may receive substantial coverage because of positive developments, negative news, or unusually large price movements. Consequently, examining attention independently of sentiment is important for understanding its relationship with stock returns.
+
+This paper investigates whether abnormal financial news attention is associated with short-term stock returns and whether changes in attention provide predictive information about subsequent returns. We construct a weekly stock-level panel using financial news headlines from the Financial News and Stock Price Integration Dataset (FNSPID), combined with stock price information and firm-level financial controls. Our sample covers March 2018 to February 2020. Rather than measuring attention through the total number of articles mentioning a company, we define abnormal attention as a period in which a firm's news coverage exceeds its own recent historical average. This firm-specific measure helps distinguish unusual changes in attention from persistent differences in media coverage across companies. We also apply a headline-based classification algorithm to remove articles explicitly reporting stock price movements, reducing the possibility that our attention measure simply captures news written in response to observed returns.
+
+Our empirical strategy examines the relationship between abnormal attention and returns from two perspectives. First, we estimate two-way fixed-effects regressions, controlling for firm-specific characteristics and common weekly market movements. Second, we use weekly Fama--MacBeth cross-sectional regressions to examine whether stocks experiencing unusually high attention earn different returns from other stocks in the same week. Importantly, we distinguish between contemporaneous returns and next-week returns to investigate whether attention is primarily associated with price movements occurring in the same period or contains information about subsequent performance.
+
+Our results reveal a strong positive relationship between abnormal attention and contemporaneous stock returns. In the two-way fixed-effects specification, an increase in abnormal attention is associated with a 0.23 percentage-point increase in weekly returns, with a $t$-statistic of 9.31. The weekly Fama--MacBeth results provide a similar estimate: the coefficient on the abnormal attention indicator is approximately 0.21 percentage points, with a $t$-statistic of 6.41. The continuous measure of abnormal attention also produces a positive and statistically significant coefficient. However, this relationship becomes substantially weaker when we examine subsequent returns. In the next-week fixed-effects specification, the coefficient falls to approximately 0.03 percentage points and is not statistically significant ($p = 0.142$). These findings suggest that abnormal financial news attention is strongly associated with contemporaneous stock price movements but provides limited evidence of independently predicting returns in the following week.
+
+Overall, our findings contribute to the literature by highlighting the importance of distinguishing between the contemporaneous association and predictive power of investor attention. Although unusually high financial news coverage coincides with higher stock returns, the lack of a statistically significant next-week relationship suggests that much of this association may reflect information arriving alongside, or in response to, price movements rather than attention independently driving future returns. By examining firm-specific changes in news coverage and explicitly accounting for the timing of returns, this paper provides further evidence on the relationship between financial media attention and short-term stock performance.
+
+
+\section{Literature Review}
+The relationship between investor attention and stock returns has been widely explored in financial economics, particularly within behavioural finance. Traditional asset pricing models emphasize the role of information and firm characteristics in determining stock prices. However, behavioural finance recognizes that investors have limited attention and may not immediately process all available information. As a result, the amount of attention a company receives may influence investor trading behaviour and the speed at which information is incorporated into stock prices. An important distinction in this literature is whether attention generates independent price movements or primarily reflects the arrival and processing of information that would have affected prices regardless.
+
+Barber and Odean (2008), in \textit{All That Glitters: The Effect of Attention and News on the Buying Behavior of Individual and Institutional Investors}, provide an important foundation for understanding the relationship between attention and investor behaviour. They examine the trading decisions of individual investors and find that individuals are more likely to be net buyers of attention-grabbing stocks, including companies appearing in the news, experiencing unusually high trading volume, or exhibiting extreme daily returns. They argue that investors face difficulties searching across thousands of potential investment opportunities and therefore tend to consider stocks that have first attracted their attention. This suggests that increased media coverage can influence which stocks investors choose to purchase, providing a potential mechanism through which attention may affect stock prices. However, their findings primarily concern investor trading behaviour rather than whether attention independently predicts subsequent returns.
+
+Building on this relationship, Ben-Rephael, Da, and Israelsen (2017), in \textit{It Depends on Where You Search: Institutional Investor Attention and Underreaction to News}, investigate how institutional and retail investor attention differ in their relationship with stock price movements. Using Bloomberg terminal activity to measure institutional attention and Google search activity as a proxy for retail attention, they find that institutional investors respond more quickly to major news events and facilitate more immediate and permanent price adjustments. In contrast, their findings suggest that insufficient institutional attention can contribute to delayed price adjustments following earnings announcements and analyst recommendation changes. This research highlights that the relationship between attention and stock returns depends not only on the amount of attention but also on the type of investor paying attention. It also raises the possibility that attention may be reflected more strongly in contemporaneous returns than in subsequent price movements when information is incorporated efficiently.
+
+More recently, Cookson, Lu, Mullins, and Niessner (2024), in \textit{The Social Signal}, examine the relationship between social media attention, sentiment, and stock returns across Twitter, StockTwits, and Seeking Alpha. Their findings emphasize that attention and sentiment capture distinct dimensions of investor behaviour. While sentiment is positively associated with next-day stock returns, increased attention is associated with negative next-day returns. They also find that attention measures are more consistent across platforms than sentiment measures, suggesting that the volume of discussion may capture a more general measure of investor attention, whereas sentiment is more dependent on the characteristics of individual platforms. This distinction is particularly relevant to our research, as it demonstrates why the volume of financial coverage should not automatically be interpreted as positive or negative investor sentiment. Instead, attention and the content of the information attracting that attention should be examined separately.
+
+Finally, Lansing and Tubbs (2018), in \textit{Using Sentiment and Momentum to Predict Stock Returns}, investigate whether investor sentiment and return momentum can help forecast future S\&P 500 performance. They find that sentiment and momentum do not provide particularly strong predictive power individually, but their combined interaction helps predict subsequent monthly market returns. Their findings suggest that the predictive relationship between investor sentiment and stock performance may depend on broader market conditions and the interaction between different investor behaviour measures. Although their analysis focuses on aggregate market returns rather than individual firms, it reinforces the importance of considering attention and sentiment alongside other factors that influence stock performance.
+
+Taken together, these studies suggest that investor attention is relevant to stock price formation, but its relationship with returns depends on how attention is measured, who is paying attention, and the timing of the resulting price movements. Existing research has examined attention through investor searches, trading behaviour, and social media activity. Our study extends this literature by examining financial news coverage at the individual stock level and measuring abnormal attention relative to each firm's own recent coverage history. This allows us to distinguish unusually high attention from persistent differences in media coverage across firms. Furthermore, by comparing contemporaneous and next-week returns, we investigate whether abnormal financial news attention is primarily associated with price movements occurring in the same period or provides additional information about subsequent returns. In doing so, our research contributes to understanding the distinction between the immediate association of financial news attention with stock performance and its ability to predict future returns.
+
+\section{Theoretical Framework}
+We ask whether abnormal positive attention attributes higher returns within the same week, and predict return next week. On this we must define what is attention, what constitutes abnormality, the linkage of abnormal positive attention to return, and our proxy for the variable interest for estimation.
+
+We define raw attention of firm X as retail investors' baseline notice level of firm X. Positive attention of a firm X follows in definition as retail investors baseline positive knowledge or notice level of firm X. Abnormal positive attention is therefore defined as an ``out of ordinary'' spike above baseline positive notice level. On which if we assume that investors take notice of a firm through reading press coverage about such firms. Then a baseline positive attention level can be proxied as the average amount of press coverage about a firm. Correspondingly, any abnormal attention can be defined as a spike in positive press coverage about a firm against its own history.
+
+To link attention to attributing or predicting returns, we assume that the quantity of a ticker investors hold partly depends on their positive attention level less their negative attention level. Holding all else constant, an abnormal spike in positive attention lifts this net attention above its baseline. This creates an incentive for investors to buy more of the security, bidding prices up, which increases returns. We define the resolution horizon as the time period at which attention-driven buying stops and all of the price increase is reflected in returns. If the resolution horizon is within the same week, we can attribute that week's return to abnormal positive attention. If the resolution horizon extends beyond that week, abnormal positive attention should predict next week's return.
+
+\section{Institutional Background}
+Give background information here about the environment you are studying. NOTE: THIS IS NOT MANDATORY. Include this section only if a policy/market/event/regulation/etc. in your paper warrants a separate discussion to understand your empirical analysis. Be mindful of the extent of discussion, and include only the background that is essential for the grader to understand your research question and analysis.
+
+\section{Data}
+
+\subsection{Dataset Introduction}
+For this paper, we utilized two datasets: the Financial News and Stock Price Integration Dataset (FNSPID hereafter), a roughly 30 GB public dataset designed for stock market prediction that aggregates 15.7 million financial news records for 4,775 S\&P 500 companies from 1999--2023, and public SEC filings recording earnings filing dates, \cw{stockholders' equity and shares outstanding (SEC Data hereafter)}. FNSPID is utilized for our variable of interest, attention, and the SEC filings are utilized for additional controls; details regarding these can be found in \cw{Appendix 1.4 Variables Definition}.
+
+\subsection{Processing Pipelines}
+Due to the heavy size of FNSPID, and the fact that Stata stores datasets in RAM instead of on the hard drive, we decided to do preliminary processing in Python to arrive at a smaller dataset for processing in Stata. The data construction pipeline is illustrated \cw{in Figure~\ref{fig:pipeline} (Appendix 1.1)}; detailed step annotations and methodologies can be found in Appendix 1, and we only briefly discuss notable processing steps in this section.
+
+
+\subsubsection{Nature of FNSPID and Related Design Choices}
+The original FNSPID dataset comes in the disaggregated form of a daily news headline panel indexed by tickers, and a separate ticker-indexed price panel that includes the open, high, low, close and adjusted close prices \cw{and volume} per daily trading session.
+% (do we need to give definitions for these? it's kind of obvious, but if yes, put them in the appendix)
+We joined these two datasets together on a daily basis\cw{, matching each headline to the first trading day on or after its publication date,} to create a centralized daily panel indexed by tickers. Across the entire dataset, news coverage for a single ticker is discontinuous; notable causes of this can be delisting, new listings, \cw{or collection choices on the data source's side}. To account for this discontinuity, we chose the sample window with the most tickers with continuous coverage within the dataset, which comes out to be March 2018 -- February 2020. From this shortened daily panel, we aggregate the data into lower-frequency (weekly and monthly) panels.
+
+\subsubsection{Headline Classifier Rationale}
+Our dataset collects news headlines from Nasdaq.com, which aggregates news from different publishers. An approximate frequency table of the different data sources can be found in Appendix 1.2. From the dataset, we notice that headlines often report price moves in the same week or the previous week. This signals reverse causality, in which the price moves affect the headlines/attention instead of attention affecting the price move. To mitigate this, we employed a dictionary-based Python algorithm that first looked through a sample of size x to flag common words within such headlines (for example, 52-week highs, ``stocks moving'', moving averages, gainers/losers, RSI), then ran a classifier on every headline in our chosen sample to filter out ``price report'' headlines. The net effect on the sample is that 16.1\% of articles are removed from the weekly panel.
+
+\subsubsection{SEC Control Data Integration}
+We want to control for the book-to-market ratio and the earnings weeks of the firms within the panel; \cw{this information is publicly available from SEC EDGAR, which we downloaded as bulk data files}. We utilized a weekly block point-in-time rule \cw{(only information filed on or before the block's last day is used)} to pull stockholders' equity and shares outstanding, and created an indicator function to flag earnings releases \cw{(an 8-K filing with Item 2.02 or, for firms that never file one, a 10-Q/10-K filing)} within the time block. \cw{The market value of equity is computed by multiplying shares outstanding, a split factor and the block's last closing price; the split factor puts share counts reported at the time on the same split-adjusted basis as the FNSPID prices.} Further details regarding this algorithm and the cleaning procedure can be found in Appendix 1.1. We obtain an ending panel with the control variables specified above, which is joined with the filtered FNSPID panel in Stata to create the total panel.
+
+\subsubsection{FinBERT Sentiment Classification}
+We want to separate the raw attention/headline count into positive, neutral and negative headlines to investigate how positive attention affects price returns. The raw FNSPID does not have a sentiment score for each headline, but it does provide a specific GPT-3.5 prompt that can be used to score sentiment.
+% (extrapolate on this?)
+As we did not hold an OpenAI API key, \cw{we instead employed FinBERT}, a free and open-source pre-trained NLP model for analyzing the sentiment of financial texts, which classifies them into positive, negative and neutral buckets with an in-model confidence score. Utilizing this, we created a Python algorithm\cw{, run in Google Colab,} to classify our filtered news panel (685,259 unique headlines from February 2017 -- February 2020), obtaining the sentiment shares in Appendix 1.3, with a median confidence of 0.89 and 3.3\% of headlines below a confidence of 0.5.
+
+After running the sentiment classification, we audited the results by sampling 500 headlines and employing \cw{an Anthropic Claude model} to do a blind labeling of each headline within that sample. Agreement between the two models can be found in Appendix 1.3.
+
+\subsubsection{Ending Panel}
+Our ending panel feeding into Stata aggregates news headline counts and positive, \cw{negative and neutral sentiment counts} into weekly time blocks from March 2018 -- February 2020, sorted by time index and then firm, creating 104 weekly cross-sections with 5,521 firms and on average around 5,372 firms per week. \cw{The construction of every regression variable is defined in Appendix 1.4.}
+% (surprising features to be added? also balance of panel, etc.)
+
+\subsection{Summary Statistics}
+% (probably put the table in the appendix or here)
+
+\section{Econometric Model}
+
+\subsection{Model}
+From our theoretical framework and data, we define our econometric model using the Fama--MacBeth regression:
+
+\textbf{Same-week attribution form:}
+\begin{multline}
+r_{i,t} = \lambda_{0,t} + \lambda^{AP}_{t}\,\text{AbnPositiveAttn}_{i,t} + \lambda^{AN}_{t}\,\text{AbnNegAttn}_{i,t} + \lambda^{V}_{t}\,\text{Vol}_{i,t} + \lambda^{S}_{t}\,\text{Size}_{i,t} + \lambda^{B}_{t}\,\text{BM}_{i,t} \\
+ + \lambda^{M}_{t}\,\text{MOM}_{i,t} + \delta^{E}_{t}\,\text{Earn}_{i,t} + \delta^{R}_{t}\,r_{i,t-1} + \varepsilon_{i,t}
+\end{multline}
+
+\textbf{Next-week attribution form / prediction form:}
+\begin{multline}
+r_{i,t+1} = \lambda_{0,t} + \lambda^{AP}_{t}\,\text{AbnPositiveAttn}_{i,t} + \lambda^{AN}_{t}\,\text{AbnNegAttn}_{i,t} + \lambda^{V}_{t}\,\text{Vol}_{i,t} + \lambda^{S}_{t}\,\text{Size}_{i,t} + \lambda^{B}_{t}\,\text{BM}_{i,t} \\
+ + \lambda^{M}_{t}\,\text{MOM}_{i,t} + \delta^{E}_{t}\,\text{Earn}_{i,t} + \delta^{R}_{t}\,r_{i,t} + \varepsilon_{i,t+1}
+\end{multline}
+
+$t = 1, \dots, 104$ (in weeks) \cw{for the attribution form and $t = 1, \dots, 103$ for the prediction form, which needs the following week's return.}
+
+\subsection{Estimator}
+\begin{equation}
+\hat{\beta} = \frac{1}{T}\sum_{t=1}^{T} \hat{\beta}_t
+\end{equation}
+\begin{equation}
+\text{s.e.}(\hat{\beta}) = \frac{\text{sd}(\hat{\beta}_t)}{\sqrt{T}}
+\end{equation}
+
+\subsection{MLR Assumptions}
+\begin{description}[leftmargin=0pt]
+  \item[MLR.1 -- Linear in Parameters:] In each time block, our regression is linear in parameters, as all $\lambda$s enter with power 1.
+  \item[MLR.2 -- Random Sampling (i.i.d.\ data):] This assumption fails, which we account for in testing by using the Fama--MacBeth regression.
+  \item[MLR.3 -- No Perfect Collinearity:] This holds for our model.
+  % TODO: explain the dummy-variable intuition of AbnPositiveAttn / AbnNegAttn
+  \item[MLR.4 -- Zero Conditional Mean:] Tough, but arguable for when this can hold.
+  % TODO: argue when this can hold
+  \item[MLR.5 -- Homoskedasticity:] \cw{This fails, but it does not affect our inference: the Fama--MacBeth standard error is computed from the time series of the period estimates, not from each cross-sectional regression's standard errors.}
+  \item[MLR.6 --] % TODO
+\end{description}
+
+\subsection{Fama--MacBeth Assumptions}
+% TODO
+
+\subsection{Why Fama--MacBeth}
+% (talk about FM s.e. advantage and relevance to our question)
+We chose the Fama--MacBeth regression for three primary reasons. Firstly, the Fama--MacBeth regression tests whether or not an effect holds on average across time periods. Our data is in the form of an unbalanced panel, on which we wanted to test whether returns can be attributed to abnormal attention in a statistically significant manner across different time periods. Secondly, at every single time block $t$, there exist common macroeconomic shocks that apply to all firms in that time block; \cw{a useful example is the US--China trade war escalations of 2018--2019}. As such, our observations across firms within the same time block may not be truly independent (a failure of MLR.2, random sampling), or in other words, $\text{cov}(u_{it}, u_{jt}) \neq 0$. The Fama--MacBeth regression naturally accounts for this by running a separate cross-sectional OLS regression across all firms in each time period $t$. As all observations in a single regression share the same time block $t$, any common macroeconomic or market shock is absorbed within that time block's estimates \cw{(its common part by the intercept $\hat{\lambda}_{0,t}$), rather than treated as independent information}. In the aggregation step, the slope estimates are averaged across time to arrive at the final coefficient $\hat{\beta} = \frac{1}{T}\sum_{t=1}^{T} \hat{\beta}_t$. The standard error is calculated from the standard deviation of the $\hat{\beta}_t$ series over time: $\text{s.e.}(\hat{\beta}) = \frac{\text{sd}(\hat{\beta}_t)}{\sqrt{T}}$. In this formulation, each time block's estimate is a single observation in time, so cross-sectional dependence does not inflate $t$-statistics in the Fama--MacBeth regression the way it would in naive pooled OLS. The third reason for the choice is that Fama--MacBeth naturally accommodates an unbalanced panel, by running a separate regression in each time period.
+
+\subsection{Variable of Interest}
+In our model, our primary parameter of interest is $\lambda^{AP}_{t}$; as stated in the theoretical framework, we expect this parameter to be positive. The interpretation goes as follows. Attribution form: on average, a $\hat{\lambda}^{AP}$ percentage-point increase in stock $i$'s weekly return\cw{, relative to stocks without abnormal positive attention,} can be attributed to the detection of abnormal positive attention in that same week.
+
+\subsection{Control Variables}
+We control for two main categories: alternative news flow and stock-specific fundamentals/risk profile. Alternative news flow covers any negative attention in the dataset, external news/coverage, and earnings. Within our theoretical framework outlined above, abnormal negative attention should have the opposite effect on returns to abnormal positive attention. We control for abnormal negative attention to account for omitted variable bias that may underestimate our estimator of abnormal positive attention in every time step's cross-sectional regression. To control for external news/coverage that is not captured in the dataset, or that failed to be filtered out by our algorithm, we utilized last week's stock return as a proxy. The logic goes as follows: if a stock does well in the previous week, naturally there would be discussion within online forums and equity research coverage among retail and institutional investors, dragging in more abnormal attention and therefore increasing that stock's return. Omission of this can lead to overestimation of our variable of interest, abnormal attention on the retail side.
+% (add earnings)
+For stock-specific fundamentals, we first recognize that within each cross-section, different tickers most likely have different company fundamentals/risk profiles. To control for these, we utilized the framework set out by Carhart's Four-Factor Model, which attributes a portfolio's return to four specific risk factors, and created a cross-sectional proxy for each.
+
+The Carhart Model is given by:
+\begin{equation}
+\color{blue} R_{p,t} - R_{f,t} = \alpha_p + \beta_p\,(R_{M,t} - R_{f,t}) + s_p\,\text{SMB}_t + h_p\,\text{HML}_t + m_p\,\text{MOM}_t + \varepsilon_{p,t}
+\end{equation}
+
+Our cross-sectional analog is therefore:
+
+For RM$-$RF (market return minus the risk-free rate), this is the risk factor of market sensitivity; a ticker with a higher beta is expected to generate a higher return under the assumption that only systematic risks are priced. We replace this with total return volatility \cw{(the standard deviation of daily returns) over the previous 52 weeks}. We must note that this is an imperfect proxy for systematic risk exposure, as total volatility accounts for both idiosyncratic and systematic risk.
+
+For SMB (Small-Minus-Big), this is the risk factor of size, under which smaller tickers are expected to generate higher returns on average than larger firms. We replace this with a direct exposure of log average daily dollar volume from $t-11$ to $t$, under which we assume that bigger firms would have higher average volume traded across sessions than smaller firms.
+
+For HML (High-Minus-Low), this is the risk factor of valuations, under which it is expected that value stocks generate higher returns than their growth counterparts. We replace this with a direct proxy of the B/M ratio at the week of measurement.
+
+For MOM (Momentum), this is the risk factor of winners and losers continuing their performance streaks. It is expected that stocks that won in previous sessions continue to win, and vice versa. We replace this with a direct proxy of cumulative return, compounded geometrically from $t-11$ to $t-2$\cw{; week $t-1$ is left out because last week's return enters the model as its own control}.
+
+\section{Estimated Results}
+Talk about your results here and refer to the Tables and Figures in your appendix as you do so. The expectation here is not perfection. An organized and sensible analysis where your coefficients are interpret appropriately will score well. Other good practices include: highlighting the causality in your economic relationship. Why is this relationship causation and not correlation? Is your coefficient statistically significant? What about the overall regression? How did you test this? You may make references to bias in your methodology, but it is not mandatory to do so at this stage. 
+
+
+You can refer to table \ref{appendix:b} and figure \ref{appendix:a} like this.
+
+\section{Conclusion}
+Wrap everything around back to the introduction and emphasize your key takeaways. It's a good practice to restate your thesis, refer back to your results, why they are statistically significant and how you ensured that. It's also a good opportunity to reinforce your argument here so that the reader is able to gauge the analysis your paper is using. 
+
+
+
+\section{Authorship Statement}
+We completed this assignment independently, but with minimal support from ChatGPT. We used ChatGPT to help us with the Stata regression tables and graphs so that we can export them onto LaTex and understand the LaTeX codes. We have attached a copy of our interaction with ChatGPT here: \url{https://www.utm.utoronto.ca/economics/}
+%If you did not cite a paper throughout your text but would like to include it in your bibliography, use command \nocite.
+
+\newpage
+\nocite{LABEL2}
+\bibliographystyle{chicago}
+\bibliography{references}
+
+\newpage
+\appendix
+\renewcommand{\thesection}{\Alph{section}} % Changes section numbering to A, B, etc.
+\renewcommand{\thefigure}{\thesection.\arabic{figure}} % Changes figure numbering to A.1, A.2, etc.
+\renewcommand{\thetable}{\thesection.\arabic{table}}   % Changes table numbering to A.1, A.2, etc.
+\counterwithin{figure}{section} % Resets figure numbering within each appendix section
+\counterwithin{table}{section}  % Resets table numbering within each appendix section
+
+
+%======================== Appendix 1 ========================
+\section*{Appendix 1 -- Data Processing Pipeline}
+\addcontentsline{toc}{section}{Appendix 1 -- Data Processing Pipeline}
+
+\cw{The data is built in six steps (Figure~\ref{fig:pipeline}). Steps 1--5 are Python scripts in the project's \texttt{Panel Build} folder; Step 6 is a Google Colab notebook.}
+
+{\raggedright
+\begin{enumerate}[label=\textbf{Step \arabic*:}, leftmargin=*, itemsep=2pt]
+  \item Clean FNSPID news and price match \cw{(\texttt{build\_news\_price\_dataset.py})}
+  \item Headline classifier \cw{(\texttt{headline\_classifier.py})}
+  \item Aggregate daily news counts \cw{(\texttt{05b\_news\_daily\_panel\_matched.py})}
+  \item Sort panel into time buckets \cw{(\texttt{07\_central\_panel.py}, \texttt{08\_sort\_by\_time.py})}
+  \item SEC controls by ticker and time block \cw{(\texttt{09\_sec\_controls.py})}
+  \item FinBERT sentiment classification \cw{(\texttt{10a\_sentiment\_input.py}, \texttt{finbert\_colab.ipynb}, \texttt{10b\_merge\_sentiment.py})}
+\end{enumerate}
+}
+
+\subsection*{Appendix 1.1 -- Detailed Description}
+\begingroup\color{blue}
+
+\paragraph{Pipeline at a glance.} Figure~\ref{fig:pipeline} shows how the steps connect; the table below summarizes each step's output.
+\begingroup
+\renewcommand{\thefigure}{1.1}
+\begin{figure}[H]
+\centering\color{blue}
+\begin{singlespace}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+  node distance=0.55cm and 0.6cm,
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, minimum height=0.9cm, text width=4.8cm},
+  src/.style={box, fill=gray!12},
+  outbox/.style={box, fill=blue!8},
+  arr/.style={-{Stealth[length=2mm]}}]
+\node[src] (news) {FNSPID news headlines\\(Nasdaq file, $\sim$23 GB)};
+\node[src, right=of news] (px) {FNSPID daily prices\\(one file per ticker)};
+\node[box, below=0.7cm of $(news)!0.5!(px)$] (s1) {\textbf{Step 1} Clean news; match each headline\\to a trading day and its prices};
+\node[box, below=of s1] (s2) {\textbf{Step 2} Headline classifier:\\remove price-report headlines};
+\node[box, below=of s2] (s3) {\textbf{Step 3} Daily news counts\\per ticker (raw and filtered)};
+\node[box, below=of s3] (s4) {\textbf{Step 4} Weekly / monthly time blocks\\with prices; sorted by time};
+\node[box, right=of s2, xshift=0.3cm] (s6) {\textbf{Step 6} FinBERT sentiment of each\\filtered headline (Colab)};
+\node[src, left=of s3, xshift=-0.3cm] (sec) {SEC EDGAR bulk files\\(company facts, filings)};
+\node[box, below=of sec] (s5) {\textbf{Step 5} SEC controls per\\ticker and time block};
+\node[outbox, below=0.7cm of s4] (stata) {\textbf{Stata}: weekly panel + SEC controls\\merged on ticker and week};
+\draw[arr] (news) -- (s1); \draw[arr] (px) -- (s1);
+\draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4); \draw[arr] (s4) -- (stata);
+\draw[arr] (s2) -- (s6); \draw[arr] (s6) |- node[pos=0.25, right, font=\scriptsize] {counts by label} (s4);
+\draw[arr] (sec) -- (s5); \draw[arr] (s5) |- (stata);
+\end{tikzpicture}
+\end{adjustbox}
+\end{singlespace}
+\caption{Data processing pipeline. Steps 1--5 run in Python; Step 6 runs in Google Colab.}
+\label{fig:pipeline}
+\end{figure}
+\endgroup
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lp{6.6cm}p{5.4cm}@{}}
+\toprule
+Step & Output & Size\\
+\midrule
+1 & One row per (ticker, article), matched to a trading day & 1,586,716 articles, Feb 2017 -- Feb 2020\\
+2 & Label per headline; price reports removed & 15.2\% of articles removed\\
+3 & Articles per ticker per trading day & 696,384 ticker-days (filtered)\\
+4 & Weekly panel, Mar 2017 -- Feb 2020 & 823,449 ticker-weeks, 5,521 tickers\\
+5 & SEC controls per ticker-week & 823,449 rows; 68.5\% matched\\
+6 & Sentiment label per distinct headline & 685,259 headlines\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Step 1: Clean FNSPID news and price match.}
+Rows without a ticker (general market news) are dropped, as are placeholder dates before 2009. Each (ticker, article URL) pair is kept once. Tickers tagged only by a December 2023 scraping batch, which attached the same articles to obscure symbols, are dropped. Each headline is then matched to the first trading day on or after its publication date (at most five days later), so weekend and holiday news is assigned to the next trading session; headlines with no price within five days are dropped. Fewer than 1\% of timestamps carry a real time of day, so headlines can only be dated to the day.
+
+\paragraph{Step 2: Headline classifier.}
+Regular-expression rules, written by inspecting samples of headlines, give each headline one of three labels: \emph{price report} (market roundups and technical items such as 52-week highs, ``stocks moving'', moving averages, gainers/losers and RSI, or a headline reporting a price move with no stated cause), \emph{event plus price} (a price move together with its cause, e.g.\ an earnings beat or FDA approval) and \emph{no price}. Price reports are removed; the other two labels are kept, because the event behind them is genuine news. Of the 1,586,716 matched articles from February 2017 to February 2020, 241,869 (15.2\%) are price reports; in the weekly sample period, the filter removes 16.1\% of articles.
+
+\paragraph{Step 3: Aggregate daily news counts.}
+Articles are counted per ticker per trading day, once with all articles (raw) and once without price reports (filtered): 1,586,716 and 1,344,847 articles, on 776,485 and 696,384 ticker-days. The window starts in February 2017 so that rolling measures are defined from the first sample week.
+
+\paragraph{Step 4: Sort panel into time buckets.}
+News counts are joined with daily prices for every ticker with at least one article from December 2017 onward (5,521 tickers). A ticker's news coverage is taken to run from its first to its last article in the full dataset; inside that window a day without news counts as zero, and outside it the count is left blank, because the dataset did not collect news for that ticker then. Days are grouped into fixed weekly blocks (Saturday to Friday, starting 3 March 2018; 104 sample weeks) and 30-day monthly blocks (24 sample months). The weekly return compounds the daily returns on the adjusted close. A daily return is left blank when the previous price is more than 180 days earlier (stale price rows before an IPO or from an earlier user of the ticker), and weeks containing a daily return above 100\% are flagged as broken prices. The weekly panel carries 52 pre-sample weeks (March 2017 -- March 2018) and, for each week, the sum, sum of squares and count of daily returns, so volatility over any window can be computed in Stata. Panels are sorted by week, then ticker, so each week forms one cross-section: 558,642 ticker-weeks in the sample period, between 5,183 and 5,519 tickers per week.
+
+\paragraph{Step 5: SEC controls by ticker and time block.}
+Tickers are matched to SEC company identifiers in three ways: the SEC's current ticker list (2,950 tickers); company names in headlines matched to the names firms used during 2017--2020 (824); and 21 corrections where a ticker now belongs to a different company than in 2018--2019 (e.g.\ COHR was Coherent Inc., not II-VI). In total 3,795 of 5,521 tickers are matched; most of the rest are ETFs, funds and foreign listings. For each ticker-week, book equity and shares outstanding come from the latest filing on or before the week's last day. Market equity equals shares outstanding times a split factor times the week's closing price; the split factor converts share counts reported before a stock split to the split-adjusted basis of the FNSPID prices (112 splits). Cleaning removes double-counted amendments, older figures re-reported in later filings, share counts inconsistent with the cover page, and unit errors. Foreign filers (whose share counts may not correspond to the US-listed shares) and filers covering several tickers (mostly ETF trusts) are flagged. Earnings weeks are flagged from 8-K filings with Item 2.02 (results of operations), with 10-Q/10-K filings as the fallback for firms that never file one; filing histories are read from November 2017.
+
+\paragraph{Step 6: FinBERT sentiment classification.}
+The 1,344,847 filtered articles use 685,259 distinct headlines, since one headline is often tagged to several tickers; each distinct headline is classified once, and its label is copied to every article that uses it. FinBERT (\texttt{ProsusAI/finbert}) was run in Google Colab on a GPU and returns a positive, negative or neutral label with a probability for each. All headlines are short enough for the model's input limit. Counts by label are added to the filtered weekly panel; in every ticker-week with news coverage, the positive, negative and neutral counts sum to the total article count.
+
+\endgroup
+
+\subsection*{Appendix 1.2 -- News Outlets Frequency}
+\begingroup\color{blue}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Outlet (from the article URL) & Articles & Share\\
+\midrule
+Nasdaq.com (articles hosted by Nasdaq) & 468,859 & 29.5\%\\
+Seeking Alpha & 420,435 & 26.5\%\\
+Benzinga & 410,249 & 25.9\%\\
+Zacks & 166,356 & 10.5\%\\
+GuruFocus & 79,933 & 5.0\%\\
+Investor's Business Daily & 35,097 & 2.2\%\\
+TalkMarkets & 4,091 & 0.3\%\\
+Vetr & 1,617 & 0.1\%\\
+Fox Business, SmallCapNetwork & 71 & 0.0\%\\
+\midrule
+Total & 1,586,716 & \\
+\bottomrule
+\end{tabular}
+\caption*{\footnotesize Matched articles, February 2017 -- February 2020, before the price-report filter. The outlet is read from the article URL; articles hosted on Nasdaq.com do not record their original publisher.}
+\end{table}
+
+\endgroup
+
+\subsection*{Appendix 1.3 -- Sentiment Shares and Audit}
+\begingroup\color{blue}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Positive & Negative & Neutral\\
+\midrule
+Distinct headlines (685,259) & 25.3\% & 15.8\% & 58.9\%\\
+Articles, sample period (955,153) & 22.8\% & 14.9\% & 62.2\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+FinBERT's confidence (its highest label probability) has a median of 0.89; 3.3\% of headlines fall below 0.5.
+
+\textbf{Audit.} A separate model labeled 500 headlines without seeing FinBERT's labels: 120 random headlines from each FinBERT label, 90 low-confidence headlines and the 50 headlines tagged to the most tickers. The audit is a second reading, not ground truth.
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Group & Headlines & Agreement\\
+\midrule
+FinBERT positive (random) & 120 & 85.0\%\\
+FinBERT neutral (random) & 120 & 66.7\%\\
+FinBERT negative (random) & 120 & 56.7\%\\
+Low confidence ($<$ 0.55) & 90 & 40.0\%\\
+Most-tagged headlines & 50 & 72.0\%\\
+\midrule
+Random 360, weighted to FinBERT's label mix & & 69.3\%\\
+All 500 (Cohen's $\kappa$ = 0.46) & 500 & 64.4\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+Disagreement is concentrated in genuinely ambiguous headlines, such as results that beat on one measure and miss on another, or market roundups covering several firms. One systematic error: earnings-calendar headlines (``Notable earnings after Tuesday's close'') are labeled positive, although they only list firms reporting that day.
+
+\endgroup
+
+\subsection*{Appendix 1.4 -- Variables Definition}
+\begingroup\color{blue}
+Within Stata, we define the following variables of interest for our regression equation. Unless stated otherwise, each variable is measured for firm $i$ in week $t$; rolling windows use the 52 pre-sample weeks (March 2017 -- March 2018), so every variable is defined from the first sample week.
+
+\begin{description}[leftmargin=0pt, itemsep=4pt]
+\item[Weekly return, $r_{i,t}$.] The simple return over week $t$, compounded from daily returns on the adjusted close (which accounts for splits and dividends):
+\[ r_{i,t} = \prod_{d \in t} (1 + r_{i,d}) - 1, \qquad r_{i,d} = \frac{P^{adj}_{i,d}}{P^{adj}_{i,d-1}} - 1. \]
+Weeks containing a broken price (a daily return above 100\%) are set to missing.
+
+\item[Next-week return, $r_{i,t+1}$.] The same return measured over week $t+1$; the dependent variable of the prediction form.
+
+\item[Abnormal positive attention, $\text{AbnPositiveAttn}_{i,t}$.] With $\text{Pos}_{i,t}$ the number of filtered headlines about firm $i$ in week $t$ that FinBERT labels positive,
+\[ \text{AbnPositiveAttn}_{i,t} = \mathbf{1}\Big\{ \text{Pos}_{i,t} > \tfrac{1}{3}\textstyle\sum_{k=1}^{3} \text{Pos}_{i,t-k} \Big\}. \]
+Defined only when the firm has news coverage in week $t$ and the three previous weeks.
+
+\item[Abnormal negative attention, $\text{AbnNegAttn}_{i,t}$.] Constructed in the same way from $\text{Neg}_{i,t}$, the number of filtered headlines labeled negative.
+
+\item[Volatility, $\text{Vol}_{i,t}$.] The standard deviation of daily returns over the previous 52 weeks ($t-52$ to $t-1$). With $S_1$ and $S_2$ the sums of daily returns and of squared daily returns over that window, and $N$ the number of daily returns,
+\[ \text{Vol}_{i,t} = \sqrt{\frac{S_2 - S_1^2/N}{N-1}}. \]
+Requires all 52 weeks.
+
+\item[Size, $\text{Size}_{i,t}$.] The log of average daily dollar volume over weeks $t-11$ to $t$, with $DV_{i,s}$ the week's dollar volume (sum of daily close $\times$ volume) and $D_{i,s}$ its number of trading days:
+\[ \text{Size}_{i,t} = \ln\!\Bigg( \frac{\sum_{s=t-11}^{t} DV_{i,s}}{\sum_{s=t-11}^{t} D_{i,s}} \Bigg). \]
+
+\item[Book-to-market, $\text{BM}_{i,t}$.] Book equity from the latest 10-Q/10-K filed on or before the last day of week $t$, divided by market equity:
+\[ \text{BM}_{i,t} = \frac{BE_{i,t}}{ME_{i,t}}, \qquad ME_{i,t} = \text{Shares}_{i,t} \times \text{SplitFactor}_{i,t} \times P_{i,t}, \]
+where $\text{Shares}_{i,t}$ is the latest reported share count and $P_{i,t}$ the week's last close. Set to missing for negative or zero book equity, for foreign filers and for filers covering several tickers.
+
+\item[Momentum, $\text{MOM}_{i,t}$.] The compounded return over weeks $t-11$ to $t-2$, skipping week $t-1$, which enters as its own control:
+\[ \text{MOM}_{i,t} = \prod_{k=2}^{11} (1 + r_{i,t-k}) - 1. \]
+Requires all ten weeks.
+
+\item[Earnings week, $\text{Earn}_{i,t}$.] Equal to 1 if the firm filed an earnings release (an 8-K with Item 2.02) during week $t$; for firms that never file one, equal to 1 if it filed a 10-Q or 10-K during week $t$; 0 otherwise. Missing for tickers not matched to an SEC filer.
+
+\item[Last week's return, $r_{i,t-1}$.] The weekly return of the previous week; in the prediction form, the current week's return $r_{i,t}$ plays this role.
+\end{description}
+
+\endgroup
+
+\newpage
+\section{Appendix A: Title of Appendix A}
+% All your figures go here
+% LaTeX exercise - Import a Figure
+\label{appendix:a}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\textwidth]{example-image}
+\caption{Example figure in Appendix A.} 
+\label{fig:appendix_a_1}
+\end{figure}
+
+\newpage
+\section{Appendix B: Title of Appendix B}
+\label{appendix:b}
+% All tables go here.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|c|}
+\hline
+Column 1 & Column 2 & Column 3 \\ \hline
+Data 1   & Data 2   & Data 3   \\ \hline
+Data 4   & Data 5   & Data 6   \\ \hline
+\end{tabular}
+\caption{Example table}
+\end{table}
+   \centering
+    \input{results}
+    
+\end{document}
