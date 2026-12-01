@@ -1,0 +1,1134 @@
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:\Users\Richard\Downloads\ECO375 Term Project\Regression Stata\define_variables.log
+  log type:  text
+ opened on:   1 Dec 2026, 14:26:07
+
+. 
+. * one-time installs (comment out after first run)
+. * ssc install rangestat
+. * ssc install asreg
+. 
+. import delimited "sec_controls_weekly_2018-03_2020-02.csv", clear asdouble
+(encoding automatically selected: ISO-8859-1)
+(16 vars, 823,449 obs)
+
+. tempfile sec
+
+. save `sec'
+file C:\Users\Richard\AppData\Local\Temp\ST_68b8_000001.tmp saved as .dta format
+
+. 
+. import delimited "panel_weekly_filtered_2018-03_2020-02.csv", clear asdouble
+(encoding automatically selected: ISO-8859-1)
+(25 vars, 823,449 obs)
+
+. merge 1:1 ticker block using `sec'
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             0
+    Matched                           823,449  (_merge==3)
+    -----------------------------------------
+
+. assert _merge == 3
+
+. drop _merge
+
+. 
+. egen firm = group(ticker)
+
+. xtset firm block                 // weekly panel; L./F. = previous/next week
+
+Panel variable: firm (unbalanced)
+ Time variable: block, -51 to 104, but with gaps
+         Delta: 1 unit
+
+. 
+. *==========================================================
+. * 1. Clean broken prices (bad_px = impossible daily return in the week)
+. *==========================================================
+. gen byte bad = (bad_px == 1)                          /// impossible daily move
+>              | (high > 1000000 & !missing(high))       /// impossible price level
+>              | (ret <= -0.99 & !missing(ret))          //  99%+ weekly loss = exit from a bad spike
+
+. foreach v of varlist ret ret_d_sum ret_d_sq_sum n_ret dollar_volume {
+  2.     replace `v' = . if bad
+  3. }
+(920 real changes made, 920 to missing)
+(920 real changes made, 920 to missing)
+(920 real changes made, 920 to missing)
+(920 real changes made, 920 to missing)
+(920 real changes made, 920 to missing)
+
+. 
+. *==========================================================
+. * 2. Dependent variable
+. *==========================================================
+. * weekly simple return; rf is the same for every stock in a week,
+. * so in a cross-section it only moves the intercept
+. gen ret_lead = F.ret             // prediction form: return in week t+1
+(6,859 missing values generated)
+
+. 
+. *==========================================================
+. * 3. Abnormal attention (n_articles = filtered headline count)
+. *==========================================================
+. * (a) current spec: above the average of the previous 3 weeks
+. gen ma3_attn  = (L1.n_articles + L2.n_articles + L3.n_articles)/3
+(58,475 missing values generated)
+
+. gen abn_attn3 = n_articles > ma3_attn if !missing(n_articles, ma3_attn)
+(58,706 missing values generated)
+
+. 
+. *==========================================================
+. * 4. Sentiment (FinBERT counts; sum to n_articles)
+. *==========================================================
+. * abnormal attention independent 
+. gen ma3_pos  = (L1.agg_positive + L2.agg_positive + L3.agg_positive)/3
+(58,475 missing values generated)
+
+. gen abn_pos3 = agg_positive > ma3_pos if !missing(agg_positive, ma3_pos)
+(58,706 missing values generated)
+
+. 
+. * abnormal attention independent 
+. gen ma3_neg  = (L1.agg_negative + L2.agg_negative + L3.agg_negative)/3
+(58,475 missing values generated)
+
+. gen abn_neg3 = agg_negative > ma3_neg if !missing(agg_negative, ma3_neg)
+(58,706 missing values generated)
+
+. *==========================================================
+. * 5. Market risk proxy: SD of daily returns over the past 52 weeks (t-52 .. t-1)
+. *==========================================================
+. rangestat (sum) S1=ret_d_sum S2=ret_d_sq_sum N=n_ret (count) nwk_vol=n_ret, ///
+>     interval(block -52 -1) by(firm)
+
+. gen vol52 = sqrt((S2 - S1^2/N) / (N - 1)) if nwk_vol >= 52 & N > 1
+(294,930 missing values generated)
+
+. 
+. *==========================================================
+. * 6. Size: log average daily dollar volume, weeks t-11 .. t
+. *    (alternative: log market equity from SEC)
+. *==========================================================
+. rangestat (sum) dv12=dollar_volume nd12=n_days (count) nwk_dv=dollar_volume, ///
+>     interval(block -11 0) by(firm)
+
+. gen size_dv = ln(dv12 / nd12) if nwk_dv == 12 & dv12 > 0
+(66,694 missing values generated)
+
+. 
+. *==========================================================
+. * 7. Value: book-to-market (SEC)
+. *==========================================================
+. gen bm = book_equity / market_equity if foreign_filer == 0 & cik_shared == 0
+(420,031 missing values generated)
+
+. * common choice: drop negative book equity
+. replace bm = . if book_equity <= 0
+(19,922 real changes made, 19,922 to missing)
+
+. replace bm = . if bm > 100        // SEC share-count errors (e.g. BKR reported at 100 shares)
+(202 real changes made, 202 to missing)
+
+. *==========================================================
+. * 8. Momentum: compounded return, weeks t-11 .. t-2 (skips t-1)
+. *==========================================================
+. gen lr = ln(1 + ret)
+(1,078 missing values generated)
+
+. rangestat (sum) lr_mom=lr (count) nwk_mom=lr, interval(block -11 -2) by(firm)
+
+. gen mom = exp(lr_mom) - 1 if nwk_mom == 10
+(66,141 missing values generated)
+
+. drop lr
+
+. 
+. *==========================================================
+. * 9. Controls: earnings week, last week's return
+. *==========================================================
+. bysort firm: egen any8k = max(earn_8k)
+(257,446 missing values generated)
+
+. gen earn = cond(any8k == 1, earn_8k, filing_10qk) if sec_matched == 1
+(380,058 missing values generated)
+
+. 
+. gen ret_lag = L.ret
+(7,016 missing values generated)
+
+. 
+. *==========================================================
+. * 10. Keep the analysis sample (AFTER all lags / rolling windows)
+. *==========================================================
+. keep if pre_sample == 0
+(264,807 observations deleted)
+
+. 
+. label var ret        "Weekly return (simple)"
+
+. label var ret_lead   "Next-week return"
+
+. label var abn_attn3  "AbnAttn: n > avg of previous 3 weeks"
+
+. label var abn_pos3   "AbnPosAttn: n > avg of previous 3 weeks"
+
+. label var abn_neg3   "AbnNegAttn: n > avg of previous 3 weeks"
+
+. label var vol52      "SD of daily returns, past 52 weeks"
+
+. label var size_dv    "ln avg daily dollar volume, 12 weeks"
+
+. label var size_me    "ln market equity"
+variable size_me not found
+r(111);
+
+end of do-file
+
+r(111);
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_000001.tmp"
+
+. keep if pre_sample == 0
+(0 observations deleted)
+
+. 
+. label var ret        "Weekly return (simple)"
+
+. label var ret_lead   "Next-week return"
+
+. label var abn_attn3  "AbnAttn: n > avg of previous 3 weeks"
+
+. label var abn_pos3   "AbnPosAttn: n > avg of previous 3 weeks"
+
+. label var abn_neg3   "AbnNegAttn: n > avg of previous 3 weeks"
+
+. label var vol52      "SD of daily returns, past 52 weeks"
+
+. label var size_dv    "ln avg daily dollar volume, 12 weeks"
+
+. label var bm         "Book-to-market"
+
+. label var mom        "Return t-11..t-2"
+
+. label var earn       "Earnings week (8-K 2.02, else 10-Q/10-K)"
+
+. label var ret_lag    "Return t-1"
+
+. 
+. summarize ret ret_lead abn_attn3 abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret_lag
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+         ret |    558,085   -.0001136    .0621651  -.9894333   3.638009
+    ret_lead |    552,435   -.0003828    .0620478  -.9894333   3.638009
+   abn_attn3 |    533,585    .2683752    .4431144          0          1
+    abn_pos3 |    533,585    .1449891    .3520902          0          1
+    abn_neg3 |    533,585    .1141917    .3180443          0          1
+-------------+---------------------------------------------------------
+       vol52 |    528,519    .0217402    .0170293   .0001144   .4478025
+     size_dv |    550,921     15.0755    2.596879   2.897157   24.29378
+          bm |    259,734    .6475676    1.441201   2.89e-08    98.9842
+         mom |    551,266    .0056972    .1799273  -.9858065   7.920455
+        earn |    382,820    .0624053    .2418906          0          1
+-------------+---------------------------------------------------------
+     ret_lag |    557,518    .0007635    .0607782  -.9894333   3.638009
+
+. 
+end of do-file
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_000002.tmp"
+
+. asreg ret      abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret_lag, fmb newey(4)
+
+Fama-MacBeth Two-Step procedure (Newey SE)       Number of obs     =    247253
+(Newey-West adj. Std. Err. using lags(4))        Num. time periods =       104
+                                                 F(  8,    95)     =     87.04
+                                                 Prob > F          =    0.0000
+                                                 avg. R-squared    =    0.0520
+                                                 Adj. R-squared    =    0.0488
+------------------------------------------------------------------------------
+             |              Newey-FMB
+         ret | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    abn_pos3 |     .01112   .0005339    20.83   0.000     .0100602    .0121798
+    abn_neg3 |  -.0112799   .0008373   -13.47   0.000    -.0129421   -.0096177
+       vol52 |  -.0532429   .0628586    -0.85   0.399    -.1780329    .0715471
+     size_dv |  -.0000914   .0001903    -0.48   0.632    -.0004691    .0002863
+          bm |   -.002178      .0003    -7.26   0.000    -.0027736   -.0015824
+         mom |  -.0013839   .0033764    -0.41   0.683    -.0080869    .0053191
+        earn |  -.0012826   .0020298    -0.63   0.529    -.0053122     .002747
+     ret_lag |  -.0350708   .0067823    -5.17   0.000    -.0485354   -.0216062
+        cons |   .0035147   .0028671     1.23   0.223    -.0021771    .0092065
+------------------------------------------------------------------------------
+
+. asreg ret_lead abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret,     fmb newey(4)
+
+Fama-MacBeth Two-Step procedure (Newey SE)       Number of obs     =    244736
+(Newey-West adj. Std. Err. using lags(4))        Num. time periods =       103
+                                                 F(  8,    94)     =      4.00
+                                                 Prob > F          =    0.0004
+                                                 avg. R-squared    =    0.0418
+                                                 Adj. R-squared    =    0.0386
+------------------------------------------------------------------------------
+             |              Newey-FMB
+    ret_lead | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    abn_pos3 |   .0006486    .000437     1.48   0.141    -.0002191    .0015163
+    abn_neg3 |  -.0004388   .0003619    -1.21   0.228    -.0011574    .0002798
+       vol52 |  -.0873674     .06355    -1.37   0.172    -.2135474    .0388126
+     size_dv |  -.0000666    .000198    -0.34   0.737    -.0004597    .0003265
+          bm |  -.0000143   .0003146    -0.05   0.964     -.000639    .0006104
+         mom |   .0013491   .0032404     0.42   0.678    -.0050847    .0077829
+        earn |   -.000982   .0010724    -0.92   0.362    -.0031112    .0011472
+         ret |  -.0334373   .0066483    -5.03   0.000    -.0466377   -.0202369
+        cons |   .0026796   .0027821     0.96   0.338    -.0028443    .0082035
+------------------------------------------------------------------------------
+
+. 
+end of do-file
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_000003.tmp"
+
+. asreg ret abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret_lag if insample, fmb newey(4)   // avg R² = 0.052
+insample not found
+r(111);
+
+end of do-file
+
+r(111);
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_000004.tmp"
+
+. * Same week
+. estimates restore attr
+estimation result attr not found
+r(111);
+
+end of do-file
+
+r(111);
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_000005.tmp"
+
+. estpost summarize ret ret_lead abn_pos3 abn_neg3 abn_attn3 ///
+>     vol52 size_dv bm mom earn ret_lag if pre_sample == 0
+
+             |  e(count)   e(sum_w)    e(mean)     e(Var)      e(sd)     e(min)     e(max)     e(sum) 
+-------------+----------------------------------------------------------------------------------------
+         ret |    558085     558085  -.0001136   .0038645   .0621651  -.9894333   3.638009  -63.37632 
+    ret_lead |    552435     552435  -.0003828   .0038499   .0620478  -.9894333   3.638009  -211.4658 
+    abn_pos3 |    533585     533585   .1449891   .1239675   .3520902          0          1      77364 
+    abn_neg3 |    533585     533585   .1141917   .1011522   .3180443          0          1      60931 
+   abn_attn3 |    533585     533585   .2683752   .1963503   .4431144          0          1     143201 
+       vol52 |    528519     528519   .0217402     .00029   .0170293   .0001144   .4478025   11490.12 
+     size_dv |    550921     550921    15.0755   6.743782   2.596879   2.897157   24.29378    8305411 
+          bm |    259734     259734   .6475676   2.077061   1.441201   2.89e-08    98.9842   168195.3 
+         mom |    551266     551266   .0056972   .0323738   .1799273  -.9858065   7.920455   3140.695 
+        earn |    382820     382820   .0624053    .058511   .2418906          0          1      23890 
+     ret_lag |    557518     557518   .0007635    .003694   .0607782  -.9894333   3.638009   425.6663 
+
+. 
+. esttab using "sumstats.tex", replace booktabs label nonumber nomtitle noobs ///
+>     cells("count(fmt(%12.0fc) label(Obs)) mean(fmt(%9.4f) label(Mean)) sd(fmt(%9.4f) label(Std. dev.)) min(fmt(%9.4f) label(Min)) max(fmt(%9.4f) label(Max))") ///
+>     title("Summary statistics, weekly panel, March 2018 -- February 2020")
+(output written to sumstats.tex)
+
+.         
+. 
+end of do-file
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_000006.tmp"
+
+. eststo clear
+
+. 
+. eststo attr: asreg ret      abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret_lag, fmb newey(4)
+
+Fama-MacBeth Two-Step procedure (Newey SE)       Number of obs     =    247253
+(Newey-West adj. Std. Err. using lags(4))        Num. time periods =       104
+                                                 F(  8,    95)     =     87.04
+                                                 Prob > F          =    0.0000
+                                                 avg. R-squared    =    0.0520
+                                                 Adj. R-squared    =    0.0488
+------------------------------------------------------------------------------
+             |              Newey-FMB
+         ret | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    abn_pos3 |     .01112   .0005339    20.83   0.000     .0100602    .0121798
+    abn_neg3 |  -.0112799   .0008373   -13.47   0.000    -.0129421   -.0096177
+       vol52 |  -.0532429   .0628586    -0.85   0.399    -.1780329    .0715471
+     size_dv |  -.0000914   .0001903    -0.48   0.632    -.0004691    .0002863
+          bm |   -.002178      .0003    -7.26   0.000    -.0027736   -.0015824
+         mom |  -.0013839   .0033764    -0.41   0.683    -.0080869    .0053191
+        earn |  -.0012826   .0020298    -0.63   0.529    -.0053122     .002747
+     ret_lag |  -.0350708   .0067823    -5.17   0.000    -.0485354   -.0216062
+        cons |   .0035147   .0028671     1.23   0.223    -.0021771    .0092065
+------------------------------------------------------------------------------
+
+. estadd scalar weeks = 104
+
+added scalar:
+              e(weeks) =  104
+
+. 
+. eststo pred: asreg ret_lead abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret,     fmb newey(4)
+
+Fama-MacBeth Two-Step procedure (Newey SE)       Number of obs     =    244736
+(Newey-West adj. Std. Err. using lags(4))        Num. time periods =       103
+                                                 F(  8,    94)     =      4.00
+                                                 Prob > F          =    0.0004
+                                                 avg. R-squared    =    0.0418
+                                                 Adj. R-squared    =    0.0386
+------------------------------------------------------------------------------
+             |              Newey-FMB
+    ret_lead | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    abn_pos3 |   .0006486    .000437     1.48   0.141    -.0002191    .0015163
+    abn_neg3 |  -.0004388   .0003619    -1.21   0.228    -.0011574    .0002798
+       vol52 |  -.0873674     .06355    -1.37   0.172    -.2135474    .0388126
+     size_dv |  -.0000666    .000198    -0.34   0.737    -.0004597    .0003265
+          bm |  -.0000143   .0003146    -0.05   0.964     -.000639    .0006104
+         mom |   .0013491   .0032404     0.42   0.678    -.0050847    .0077829
+        earn |   -.000982   .0010724    -0.92   0.362    -.0031112    .0011472
+         ret |  -.0334373   .0066483    -5.03   0.000    -.0466377   -.0202369
+        cons |   .0026796   .0027821     0.96   0.338    -.0028443    .0082035
+------------------------------------------------------------------------------
+
+. estadd scalar weeks = 103
+
+added scalar:
+              e(weeks) =  103
+
+. 
+. esttab attr pred using "results.tex", replace booktabs label    ///
+>     rename(ret ret_lag)                                         ///
+>     b(%9.4f) se(%9.4f) star(* 0.10 ** 0.05 *** 0.01)            ///
+>     mtitles("Same week (\(r_{i,t}\))" "Next week (\(r_{i,t+1}\))") ///
+>     order(abn_pos3 abn_neg3)                                    ///
+>     stats(N weeks r2, fmt(%12.0fc %9.0f %9.3f)                  ///
+>           labels("Observations" "Weeks (\(T\))" "Average \(R^2\)")) ///
+>     title("Fama--MacBeth regressions of weekly returns")        ///
+>     nonotes addnotes("Newey--West standard errors (4 lags) of the weekly coefficients in parentheses. Returns in decimals." ///
+>                      "\sym{*} \(p<0.10\), \sym{**} \(p<0.05\), \sym{***} \(p<0.01\)")
+(output written to results.tex)
+
+.                                          
+. * Mark the same-week regression sample (rows with no missing model variables)
+. gen byte insample = !missing(ret, abn_pos3, abn_neg3, vol52, size_dv, bm, mom, earn, ret_lag)
+
+. count if insample      // should be 247,253
+  247,253
+
+. 
+. estpost summarize ret ret_lead ret_lag abn_pos3 abn_neg3 vol52 size_dv bm mom earn if insample
+
+             |  e(count)   e(sum_w)    e(mean)     e(Var)      e(sd)     e(min)     e(max)     e(sum) 
+-------------+----------------------------------------------------------------------------------------
+         ret |    247253     247253    .000069    .004093   .0639763  -.8556777   3.638009   17.06636 
+    ret_lead |    244736     244736  -.0002921   .0040837   .0639042  -.8556777   3.638009  -71.49271 
+     ret_lag |    247253     247253    .001114   .0039098   .0625283  -.8556777   3.638009   275.4302 
+    abn_pos3 |    247253     247253   .1884467   .1529351   .3910692          0          1      46594 
+    abn_neg3 |    247253     247253   .1409649   .1210943   .3479861          0          1      34854 
+       vol52 |    247253     247253   .0249348   .0001871     .01368    .002719   .1398971   6165.202 
+     size_dv |    247253     247253    15.7987   6.250588   2.500118   6.419068   23.19598    3906275 
+          bm |    247253     247253   .6462892   1.862653    1.36479   .0001225    98.9842   159796.9 
+         mom |    247253     247253   .0086734    .036548   .1911753  -.9032258   6.423077   2144.531 
+        earn |    247253     247253   .0793115   .0730215   .2702248          0          1      19610 
+
+. esttab using "sumstats_reg.tex", replace booktabs label nonumbers nomtitles   ///
+>     cells("count(fmt(%12.0fc)) mean(fmt(%9.4f)) sd(fmt(%9.4f)) min(fmt(%9.4f)) max(fmt(%9.4f))") ///
+>     collabels("Obs" "Mean" "Std. dev." "Min" "Max")                           ///
+>     title("Summary statistics, regression sample")
+(tabulating estimates stored by eststo; specify "." to tabulate the active results)
+(output written to sumstats_reg.tex)
+
+. 
+end of do-file
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_000007.tmp"
+
+. preserve
+
+. 
+. * one regression per week; keep coefficients, SEs, N, R2 and F-test
+. statsby _b _se n=e(N) r2=e(r2) F=e(F) dfm=e(df_m) dfr=e(df_r) ///
+>     if block <= 103, by(block) clear: ///
+>     regress ret_lead abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret
+(running regress on estimation sample)
+
+      Command: regress ret_lead abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret if block <= 103
+       _eq2_n: e(N)
+      _eq2_r2: e(r2)
+       _eq2_F: e(F)
+     _eq2_dfm: e(df_m)
+     _eq2_dfr: e(df_r)
+           By: block
+
+Statsby groups:
+..................................................    50
+..................................................   100
+...
+
+. rename _eq2_* *
+
+. * p-value of each week's F-test (all slopes jointly zero)
+. gen pF = Ftail(dfm, dfr, F)
+
+. 
+. *---- 1. Full weekly list
+. list block _b_abn_pos3 _se_abn_pos3 _b_abn_neg3 F pF n r2, noobs sep(0)
+
+  +----------------------------------------------------------------------------------+
+  | block   _b_abn~s3   _se_a~s3   _b_abn~g3          F         pF      n         r2 |
+  |----------------------------------------------------------------------------------|
+  |     1    .0031853   .0034467    .0005151   11.75407   1.62e-16   2266   .0399963 |
+  |     2    .0042108   .0031445    .0050767   17.52167   1.48e-25   2268   .0584257 |
+  |     3    .0027505   .0027155    .0008627   34.29185          0   2268     .10829 |
+  |     4    .0007788   .0030727   -.0038386   5.756736   2.77e-07   2268   .0199795 |
+  |     5   -.0037002   .0029928   -.0010575   32.86702          0   2272   .1040945 |
+  |     6    .0002353   .0025806   -.0011623   7.999235   1.10e-10   2274   .0274771 |
+  |     7    .0008375   .0032189    .0012402   2.902192   .0032014   2275   .0101421 |
+  |     8    .0015721   .0031718   -.0012428   4.421124   .0000252   2280   .0153354 |
+  |     9    .0036011   .0035679   -.0041696   5.358393   1.08e-06   2287   .0184703 |
+  |    10    .0095668   .0032108    .0017254   15.01898   1.23e-21   2289   .0500601 |
+  |    11    .0002994   .0032141   -.0030496   4.384914   .0000284   2291   .0151395 |
+  |    12    .0025293    .002913   -.0024543   7.655904   3.69e-10   2291   .0261378 |
+  |    13    .0041641   .0030595   -.0019265   8.037605   9.57e-11   2292   .0273935 |
+  |    14   -.0008717   .0028861   -.0037095    1.21781   .2841562   2292   .0042493 |
+  |    15    .0029299   .0030131   -.0004195   13.07937   1.35e-18   2293   .0438053 |
+  |    16    .0049277   .0028347    .0058775    14.5017   7.91e-21   2298   .0482382 |
+  |    17   -.0025906   .0023911   -.0070723   13.32218   5.60e-19   2302   .0444151 |
+  |    18   -.0014297   .0028859    .0027495   4.748763   8.45e-06   2301   .0163048 |
+  |    19    .0042798   .0023464   -.0013705   3.167879   .0014171   2303   .0109268 |
+  |    20   -.0015687   .0053206    .0031465    8.88694   4.68e-12   2305   .0300349 |
+  |    21    .0023398   .0034164    .0014831   12.45222   1.29e-17   2307   .0415486 |
+  |    22   -.0007531    .003828    .0032103   2.573972   .0085164   2309   .0088735 |
+  |    23    .0078337   .0028968   -.0069396   15.18156   6.72e-22   2313   .0500742 |
+  |    24    .0056077   .0031789   -.0029625   16.08897   2.52e-23   2316   .0528436 |
+  |    25     .002412   .0031197   -.0047442   12.21922   2.98e-17   2316   .0406502 |
+  |    26    .0006134   .0027124    .0025128   24.63318   1.12e-36   2316   .0786982 |
+  |    27    .0084412   .0032172   -.0005432   12.68318   5.59e-18   2316   .0421287 |
+  |    28    .0050201    .003106    .0098471   18.81535   1.33e-27   2317   .0612249 |
+  |    29   -.0002104   .0035567   -.0047731   4.919026   4.77e-06   2319   .0167502 |
+  |    30    .0024072   .0030098      -.0007   17.60264   1.06e-25   2320   .0574353 |
+  |    31    .0041936   .0028037    .0054639   12.91976   2.37e-18   2322   .0427743 |
+  |    32    .0020784   .0029471    .0009858   11.16192   1.34e-15   2330   .0370475 |
+  |    33   -.0069482   .0032887    .0075313   22.10582   9.38e-33   2333   .0707147 |
+  |    34   -.0090175   .0041505    .0001002   16.21102   1.60e-23   2337   .0527684 |
+  |    35    .0025056   .0040384   -.0027381   10.03126   7.76e-14   2344   .0332264 |
+  |    36    .0013755   .0032137   -.0087543   15.02864   1.15e-21   2347   .0489088 |
+  |    37   -.0039369   .0026967    .0011916   14.75598   3.06e-21   2354   .0479276 |
+  |    38    .0013894   .0036892    -.002425   30.47961          0   2356   .0941151 |
+  |    39      .00124   .0032362   -.0020939   12.22546   2.87e-17   2358    .039972 |
+  |    40    .0050429   .0035108    -.007324   8.533195   1.63e-11   2359   .0282291 |
+  |    41   -.0008699   .0044864    .0008772   37.07793          0   2360   .1120338 |
+  |    42   -.0065282   .0031794   -.0071083   45.43844          0   2361   .1338636 |
+  |    43   -.0019819   .0041492    .0074599   117.9465          0   2364   .2860547 |
+  |    44    .0014987   .0041717   -.0041626   34.38895          0   2367   .1044816 |
+  |    45   -.0001521   .0028919   -.0017327   3.359162   .0007791   2371   .0112494 |
+  |    46    .0016356   .0027559   -.0025525   5.329746   1.18e-06   2375   .0177021 |
+  |    47      .00216    .003155    .0026298   1.885022   .0581541   2376   .0063307 |
+  |    48   -.0029031   .0032278    .0081523   7.426101   8.19e-10   2376   .0244843 |
+  |    49    .0016817   .0033314   -.0025165   20.84236   8.37e-31   2382    .065652 |
+  |    50   -.0029865   .0031432     .003125   2.626397   .0072944   2385   .0087656 |
+  |    51    .0080079   .0037784     .001521   7.417418   8.44e-10   2383    .024386 |
+  |    52    .0052677   .0034799   -.0006951   4.366185   .0000301   2383      .0145 |
+  |    53    .0008908   .0033583   -.0015403   10.37155   2.26e-14   2388   .0337016 |
+  |    54    .0070857    .003779    .0026284   6.262585   4.79e-08   2386   .0206422 |
+  |    55    .0028852   .0029668   -.0017161   14.32266   1.44e-20   2387   .0459689 |
+  |    56     .005129   .0033829   -.0094146   3.946545   .0001191   2382   .0131301 |
+  |    57    .0018468   .0030141    .0033343   8.713305   8.56e-12   2381   .0285482 |
+  |    58   -.0035771     .00251    .0073562   21.27471   1.76e-31   2382   .0669227 |
+  |    59    .0001228   .0031996   -.0044865    16.5725   4.19e-24   2386   .0528296 |
+  |    60   -.0005167   .0032658   -.0008792   4.225758   .0000478   2392   .0139879 |
+  |    61    .0017744     .00361   -.0023653     2.7504   .0050474   2396   .0091337 |
+  |    62   -.0017622   .0032691   -.0062039   13.62565   1.79e-19   2395   .0436894 |
+  |    63    .0012053    .003722   -.0019678   10.33107   2.61e-14   2399   .0334251 |
+  |    64   -.0008451   .0035307   -.0010473   4.085793   .0000756   2400   .0134862 |
+  |    65    .0010597   .0044016    .0032692   27.66828          0   2402    .084666 |
+  |    66   -.0023164   .0032311   -.0027422   5.796429   2.39e-07   2406   .0189785 |
+  |    67   -.0008551   .0034142   -.0009361   10.57129   1.10e-14   2409   .0340382 |
+  |    68   -.0025799    .003074    .0013324   3.043771   .0020744   2411   .0100357 |
+  |    69   -.0011795   .0031328   -.0067991   8.895245   4.45e-12   2414   .0287388 |
+  |    70    .0012808   .0030918    .0026411   6.359225   3.41e-08   2418   .0206815 |
+  |    71   -.0037811   .0030217    .0024231   15.24783   4.98e-22   2421   .0481387 |
+  |    72   -.0017518   .0033122    .0024673    16.1801   1.69e-23   2430   .0507523 |
+  |    73    .0055608   .0038052   -.0037472   9.608685   3.46e-13   2430    .030774 |
+  |    74   -.0008502   .0040984   -.0050437    9.95483   1.00e-13   2428   .0318728 |
+  |    75   -.0007509   .0033306   -.0038513   5.965808   1.33e-07   2429   .0193403 |
+  |    76    .0009407    .003456    .0086193   3.339303   .0008283   2430    .010914 |
+  |    77    .0026371   .0038009   -.0035302   2.882556   .0033904   2430   .0094353 |
+  |    78    .0024061    .004012   -.0088589   12.83968   3.04e-18   2431   .0406847 |
+  |    79   -.0037043    .004263    .0006784   47.46558          0   2432   .1354841 |
+  |    80   -.0003804   .0028141    .0036139   35.27957          0   2434   .1042526 |
+  |    81   -.0017761   .0030491    .0032098   58.17568          0   2437   .1608504 |
+  |    82    .0045998   .0029151    -.003988    10.3033   2.85e-14   2441   .0327814 |
+  |    83     -.00146   .0027979    .0034497   3.781684   .0002026   2446    .012262 |
+  |    84    .0007817   .0029393   -.0019897   4.147935   .0000616   2450   .0134119 |
+  |    85   -.0018102   .0033805    .0029568   5.178718   1.97e-06   2452   .0166758 |
+  |    86   -.0048343   .0038327    -.006833   1.708099   .0915453   2454   .0055578 |
+  |    87   -.0079377   .0044359    .0066486   2.803055   .0043077   2457   .0090772 |
+  |    88   -.0013644   .0037775   -.0032958    11.9302   8.07e-17   2458   .0375098 |
+  |    89   -.0027671   .0035146   -.0015266   5.200719   1.83e-06   2457   .0167118 |
+  |    90    .0055207   .0038602   -.0054408   12.29672   2.14e-17   2457   .0386329 |
+  |    91   -.0012491   .0043283    -.000119   12.64071   6.18e-18   2458   .0396552 |
+  |    92   -.0030483   .0032631   -.0004019   5.688096   3.46e-07   2457   .0182493 |
+  |    93   -.0044795   .0035995    .0091409   4.153282   .0000605   2459   .0133803 |
+  |    94   -.0027153   .0032052    .0049761   15.70016   9.44e-23   2462   .0487091 |
+  |    95   -.0016809   .0047267   -.0001446   26.30065          0   2462   .0789986 |
+  |    96   -.0043893   .0046974   -.0021429   10.13859   5.13e-14   2464   .0319816 |
+  |    97   -.0024659    .003769   -.0133283   6.642759   1.27e-08   2465   .0211794 |
+  |    98    .0041966   .0030817   -.0000419   13.97592   4.90e-20   2463   .0435759 |
+  |    99    .0009368    .003834   -.0027141   8.266646   4.14e-11   2464   .0262315 |
+  |   100    .0044237   .0039477   -.0058724   7.297462   1.28e-09   2462   .0232461 |
+  |   101   -.0006522   .0037566    .0066679   7.055228   2.99e-09   2465   .0224649 |
+  |   102    .0038201   .0032879    .0041424   8.295936   3.73e-11   2466   .0263012 |
+  |   103    .0030147   .0054661    .0051722    14.0142   4.26e-20   2464    .043673 |
+  +----------------------------------------------------------------------------------+
+
+. 
+. *---- 2. Check: means of weekly coefficients = Fama-MacBeth estimates
+. summarize _b_abn_pos3 _b_abn_neg3
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+ _b_abn_pos3 |        103    .0006486    .0035305  -.0090175   .0095668
+ _b_abn_neg3 |        103   -.0004388    .0044578  -.0133283   .0098471
+
+. 
+. *---- 3. Consistency of the AbnPos effect
+. count if _b_abn_pos3 > 0
+  58
+
+. 
+. *---- 4. F-statistics: high / low / average
+. summarize F, detail
+
+                            e(F)
+-------------------------------------------------------------
+      Percentiles      Smallest
+ 1%     1.708099        1.21781
+ 5%       2.7504       1.708099
+10%     3.167879       1.885022       Obs                 103
+25%     5.200719       2.573972       Sum of wgt.         103
+
+50%     10.13859                      Mean           13.48444
+                        Largest       Std. dev.      14.70732
+75%     15.18156       45.43844
+90%     27.66828       47.46558       Variance       216.3052
+95%     35.27957       58.17568       Skewness       4.119355
+99%     58.17568       117.9465       Kurtosis        26.8714
+
+. local Fmax = r(max)
+
+. local Fmin = r(min)
+
+. display "Highest and lowest F weeks:"
+Highest and lowest F weeks:
+
+. list block F pF n r2 if F == `Fmax' | F == `Fmin', noobs
+
+. count if pF < 0.05
+  100
+
+. 
+. *---- 5. Independence check (supports plain FM standard errors)
+. tsset block
+
+Time variable: block, 1 to 103
+        Delta: 1 unit
+
+. corrgram _b_abn_pos3, lags(4)
+
+                                          -1       0       1 -1       0       1
+ LAG       AC       PAC      Q     Prob>Q  [Autocorrelation]  [Partial autocor]
+-------------------------------------------------------------------------------
+1        0.2298   0.2308   5.5996  0.0180          |-                 |-       
+2        0.0714   0.0223   6.1462  0.0463          |                  |        
+3        0.0922   0.0765   7.0662  0.0698          |                  |        
+4        0.1357   0.1080   9.0771  0.0592          |-                 |        
+
+. 
+. *---- 6. Chart: weekly AbnPos coefficient over time
+. quietly summarize _b_abn_pos3
+
+. local m = r(mean)
+
+. twoway (bar _b_abn_pos3 block, barwidth(0.8)),                  ///
+>     yline(0, lcolor(black)) yline(`m', lpattern(dash))          ///
+>     ytitle("Weekly coefficient on AbnPos") xtitle("Week")       ///
+>     title("Prediction form: 103 weekly cross-sections")
+
+. graph export "fm_weekly_abnpos.png", replace width(2000)
+file fm_weekly_abnpos.png saved as PNG format
+
+. 
+. *---- 7. Save everything
+. export delimited using "fm_weekly_coefs_pred.csv", replace
+file fm_weekly_coefs_pred.csv saved
+
+. 
+. restore
+
+. 
+end of do-file
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_000008.tmp"
+
+. preserve
+
+. 
+. * one regression per week; keep coefficients, SEs, N, R2 and F-test
+. statsby _b _se n=e(N) r2=e(r2) F=e(F) dfm=e(df_m) dfr=e(df_r) ///
+>     if block <= 104, by(block) clear: ///
+>     regress ret abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret_lag
+(running regress on estimation sample)
+
+      Command: regress ret abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret_lag if block <= 104
+       _eq2_n: e(N)
+      _eq2_r2: e(r2)
+       _eq2_F: e(F)
+     _eq2_dfm: e(df_m)
+     _eq2_dfr: e(df_r)
+           By: block
+
+Statsby groups:
+..................................................    50
+..................................................   100
+....
+
+. rename _eq2_* *
+
+. * p-value of each week's F-test (all slopes jointly zero)
+. gen pF = Ftail(dfm, dfr, F)
+
+. 
+. *---- 1. Full weekly list
+. list block _b_abn_pos3 _se_abn_pos3 _b_abn_neg3 F pF n r2, noobs sep(0)
+
+  +----------------------------------------------------------------------------------+
+  | block   _b_abn~s3   _se_a~s3   _b_abn~g3          F         pF      n         r2 |
+  |----------------------------------------------------------------------------------|
+  |     1    .0128622   .0035018   -.0066988   5.491216   6.87e-07   2267   .0190839 |
+  |     2    .0128672   .0034313   -.0044477   13.29364   6.31e-19   2268   .0449613 |
+  |     3    .0122458   .0031127    .0011255   15.52584   1.99e-22   2268   .0521175 |
+  |     4    .0062777   .0029184   -.0055821   32.39293          0   2269   .1028697 |
+  |     5    .0081964   .0028177   -.0047343   6.133403   7.56e-08   2272   .0212222 |
+  |     6    .0155309   .0030161   -.0102593   38.06398          0   2274   .1185096 |
+  |     7    .0093499   .0024767   -.0096668    11.1418   1.47e-15   2275   .0378469 |
+  |     8    .0093732   .0031734    -.018884   6.244895   5.14e-08   2280   .0215252 |
+  |     9    .0143428   .0032171    -.015726   8.183979   5.70e-11   2287    .027938 |
+  |    10     .014893    .003433   -.0192273   10.19527   4.37e-14   2289   .0345374 |
+  |    11    .0204031   .0036036   -.0149654    21.3083   1.73e-31   2292   .0694798 |
+  |    12    .0082583   .0031844    -.011282   6.994334   3.77e-09   2293   .0239127 |
+  |    13    .0065081   .0027361   -.0066517   9.365562   8.50e-13   2292   .0317756 |
+  |    14     .003335   .0027537   -.0115938   13.89579   7.09e-20   2292   .0464322 |
+  |    15    .0104644   .0030431   -.0131884   4.678916   .0000107   2295   .0161104 |
+  |    16    .0117313   .0031091   -.0083435   12.52722   9.89e-18   2299   .0419283 |
+  |    17    .0049084   .0027556   -.0062418   13.40965   4.08e-19   2302   .0446937 |
+  |    18    .0048177   .0027216   -.0070618   13.70071   1.43e-19   2303   .0456005 |
+  |    19    .0064282   .0024068   -.0096639     8.2958   3.83e-11   2303    .028117 |
+  |    20    .0037988   .0024327    -.006604   7.394346   9.25e-10   2305   .0251171 |
+  |    21    .0157294   .0052808   -.0047932   6.607478   1.45e-08   2307   .0224853 |
+  |    22    .0166873   .0034651   -.0117487   16.99913   9.45e-25   2309   .0558265 |
+  |    23    .0197876   .0039097   -.0195515   11.03684   2.11e-15   2313   .0369079 |
+  |    24     .009069   .0030868   -.0110398   16.61057   3.83e-24   2316   .0544634 |
+  |    25    .0099434   .0030591   -.0027025   17.04452   7.98e-25   2317   .0557841 |
+  |    26    .0040881   .0030465   -.0081731   14.35261   1.34e-20   2316    .047411 |
+  |    27    .0124289    .002667   -.0124947    28.0391          0   2317   .0885802 |
+  |    28    .0046885   .0030336   -.0045766   13.23498   7.62e-19   2318   .0438448 |
+  |    29    .0171152   .0029774   -.0014412   23.41655   8.66e-35   2320    .074983 |
+  |    30    .0094986   .0034718   -.0104828   7.150332   2.17e-09   2321   .0241443 |
+  |    31    .0055868   .0030587   -.0118839   17.29414   3.22e-25   2322   .0564395 |
+  |    32    .0086711   .0028984    .0003733   12.33011   1.99e-17   2330   .0407667 |
+  |    33    .0082548   .0029339   -.0188295   15.69416   1.04e-22   2333   .0512556 |
+  |    34    .0089906   .0032805   -.0159747   27.20937          0   2337   .0855078 |
+  |    35    .0154991    .004135   -.0230221   25.02496   2.64e-37   2345   .0789369 |
+  |    36    .0209168   .0038667   -.0214144   17.36623   2.44e-25   2347   .0560895 |
+  |    37   -.0048037   .0036001   -.0135282   17.66197   8.33e-26   2354   .0568298 |
+  |    38    .0068492   .0029909   -.0102542   16.10619   2.31e-23   2357   .0520215 |
+  |    39    .0033302    .003109   -.0128648   34.37445          0   2358   .1048003 |
+  |    40    .0055082   .0029973   -.0053429   15.30834   4.14e-22   2359   .0495322 |
+  |    41     .005768   .0034405   -.0099032   13.45338   3.40e-19   2361   .0437575 |
+  |    42    .0158221   .0045526   -.0065192   37.38347          0   2361   .1128103 |
+  |    43    .0012678   .0039127   -.0100388   46.04056          0   2364   .1352481 |
+  |    44    .0105797   .0035054   -.0076038   148.4668          0   2367   .3349756 |
+  |    45      .01078   .0035077   -.0095212   37.14818          0   2371   .1117581 |
+  |    46    .0117022    .003125   -.0047713   5.986556   1.25e-07   2375   .0198403 |
+  |    47    .0129616   .0026381   -.0035319   8.149561   6.35e-11   2378   .0267836 |
+  |    48     .014328   .0032507   -.0107652   5.164968   2.07e-06   2377     .01715 |
+  |    49    .0114857   .0032325    -.014718   11.96209   7.37e-17   2382   .0387641 |
+  |    50    .0135892   .0033396   -.0136549   26.37531          0   2385   .0815625 |
+  |    51    .0131306   .0032414   -.0107733   5.254388   1.53e-06   2383   .0173984 |
+  |    52    .0175275   .0036651   -.0109949   12.13231   3.98e-17   2384   .0392622 |
+  |    53    .0084541   .0035738   -.0112612   7.940166   1.33e-10   2389   .0259958 |
+  |    54    .0064967   .0034086    -.018354   15.90466   4.70e-23   2387   .0507885 |
+  |    55    .0160006   .0036322     -.01141   7.037143   3.21e-09   2387   .0231267 |
+  |    56    .0073136   .0028862   -.0056527   17.31322   2.88e-25   2382   .0551485 |
+  |    57    .0093968   .0032582   -.0242888   13.38973   4.24e-19   2381    .043208 |
+  |    58    .0049875   .0028805   -.0086171   9.112773   2.06e-12   2384   .0297815 |
+  |    59    .0072256   .0028784   -.0103633   19.87968   2.69e-29   2386    .062711 |
+  |    60    .0113646   .0027683   -.0144595    21.5681   6.05e-32   2393   .0674914 |
+  |    61    .0136001   .0031803   -.0199322   11.35079   6.65e-16   2396   .0366479 |
+  |    62    .0200554   .0036802   -.0345722   17.11702   5.80e-25   2396    .054255 |
+  |    63    .0160465    .003922   -.0141025   15.00624   1.21e-21   2399   .0478277 |
+  |    64    .0095762   .0038459   -.0199485   15.62785   1.27e-22   2401   .0496709 |
+  |    65    .0153311    .003345    -.013574   9.839624   1.52e-13   2403   .0318342 |
+  |    66    .0099702   .0035396   -.0129331   34.49317          0   2407   .1031978 |
+  |    67    .0069435   .0032965   -.0156798   7.650846   3.69e-10   2410   .0248585 |
+  |    68    .0165523   .0033014   -.0209126   17.94544   2.86e-26   2411   .0563976 |
+  |    69    .0111709   .0033931   -.0092699   7.122397   2.37e-09   2415   .0231343 |
+  |    70     .009394   .0032519   -.0015626   11.50435   3.80e-16   2419    .036784 |
+  |    71    .0078999   .0026739   -.0048507   7.715171   2.94e-10   2421   .0249508 |
+  |    72     .010854   .0030399   -.0125937   17.88655   3.49e-26   2430   .0558062 |
+  |    73    .0116414   .0030744   -.0135566    18.3191   7.29e-27   2430   .0570788 |
+  |    74    .0204895   .0037084   -.0196891   16.25365   1.29e-23   2430   .0509713 |
+  |    75    .0267141   .0040023   -.0189191   22.45698   2.37e-33   2429   .0691075 |
+  |    76    .0078546   .0040359   -.0206568   13.23203   7.35e-19   2430   .0418925 |
+  |    77    .0088802   .0034808   -.0007091   5.701538   3.31e-07   2430   .0184919 |
+  |    78    .0091742   .0036552   -.0154768   6.484462   2.21e-08   2431   .0209694 |
+  |    79    .0090708   .0035967   -.0004745   11.03393   2.06e-15   2433   .0351361 |
+  |    80    .0093012    .003948   -.0110107    35.5739          0   2434    .105031 |
+  |    81    .0142217   .0030051    .0000563   38.00996          0   2437   .1112997 |
+  |    82    .0095725    .002946   -.0134094   62.01126          0   2441   .1694245 |
+  |    83    .0097545   .0029817   -.0224816   16.29901   1.09e-23   2446   .0507877 |
+  |    84    .0099502   .0026273   -.0065398   4.545291   .0000166   2450   .0146778 |
+  |    85    .0107555   .0029556     -.00588    3.95608   .0001152   2452   .0127891 |
+  |    86     .007011   .0034094   -.0152413   9.273968   1.14e-12   2455   .0294389 |
+  |    87    .0146698   .0039586   -.0220529   7.217775   1.69e-09   2457    .023044 |
+  |    88    .0269985   .0040983   -.0152814   7.729281   2.78e-10   2459   .0246172 |
+  |    89    .0148426   .0040373   -.0210747   18.58613   2.71e-27   2459   .0572169 |
+  |    90    .0059664   .0037377   -.0090282   4.827883   6.43e-06   2459   .0155199 |
+  |    91    .0074092   .0042211   -.0132268   16.51226   4.98e-24   2459   .0511592 |
+  |    92    .0105411   .0033842   -.0071136    11.0387   2.01e-15   2458   .0348044 |
+  |    93    .0164351   .0032422   -.0088532   7.363007   1.01e-09   2459    .023478 |
+  |    94    .0145255    .003917   -.0204998   9.819203   1.62e-13   2462   .0310298 |
+  |    95    .0141894   .0047774    .0138446   18.36482   6.02e-27   2463   .0564872 |
+  |    96    .0048571   .0039225   -.0004866   21.20446   2.08e-31   2465   .0646075 |
+  |    97    .0235744   .0037002   -.0154026   22.24388   4.89e-33   2466   .0675349 |
+  |    98    .0104143   .0034501    -.009197   10.50806   1.36e-14   2466   .0330824 |
+  |    99     .016719   .0031009   -.0055293   19.41691   1.33e-28   2464   .0595078 |
+  |   100    .0106909   .0040121   -.0137618   11.76995   1.44e-16   2463    .036952 |
+  |   101     .018995   .0038111   -.0231903   17.20201   4.07e-25   2465   .0530595 |
+  |   102    .0132618   .0037403   -.0185484   14.13461   2.75e-20   2466   .0439975 |
+  |   103    .0094993   .0035256   -.0079111   11.66448   2.10e-16   2469   .0365469 |
+  |   104    .0064935   .0049959   -.0052312   12.39173   1.52e-17   2460    .038874 |
+  +----------------------------------------------------------------------------------+
+
+. 
+. *---- 2. Check: means of weekly coefficients = Fama-MacBeth estimates
+. summarize _b_abn_pos3 _b_abn_neg3
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+ _b_abn_pos3 |        104      .01112      .00523  -.0048037   .0269985
+ _b_abn_neg3 |        104   -.0112799    .0069522  -.0345722   .0138446
+
+. 
+. *---- 3. Consistency of the AbnPos effect
+. count if _b_abn_pos3 > 0
+  103
+
+. 
+. *---- 4. F-statistics: high / low / average
+. summarize F, detail
+
+                            e(F)
+-------------------------------------------------------------
+      Percentiles      Smallest
+ 1%     4.545291        3.95608
+ 5%     5.254388       4.545291
+10%     6.244895       4.678916       Obs                 104
+25%      8.23989       4.827883       Sum of wgt.         104
+
+50%     13.43151                      Mean           16.91508
+                        Largest       Std. dev.      16.32954
+75%     18.13227       38.06398
+90%     32.39293       46.04056       Variance        266.654
+95%     37.38347       62.01126       Skewness       5.417965
+99%     62.01126       148.4668       Kurtosis       42.16942
+
+. local Fmax = r(max)
+
+. local Fmin = r(min)
+
+. display "Highest and lowest F weeks:"
+Highest and lowest F weeks:
+
+. list block F pF n r2 if F == `Fmax' | F == `Fmin', noobs
+
+  +-----------------------------------------+
+  | block          F   pF      n         r2 |
+  |-----------------------------------------|
+  |    44   148.4668    0   2367   .3349756 |
+  +-----------------------------------------+
+
+. count if pF < 0.05
+  104
+
+. 
+. *---- 5. Independence check (supports plain FM standard errors)
+. tsset block
+
+Time variable: block, 1 to 104
+        Delta: 1 unit
+
+. corrgram _b_abn_pos3, lags(4)
+
+                                          -1       0       1 -1       0       1
+ LAG       AC       PAC      Q     Prob>Q  [Autocorrelation]  [Partial autocor]
+-------------------------------------------------------------------------------
+1        0.1275   0.1285   1.7391  0.1872          |-                 |-       
+2        0.0111  -0.0048   1.7525  0.4163          |                  |        
+3       -0.1548  -0.1601   4.3686  0.2243         -|                 -|        
+4       -0.0280   0.0096   4.4548  0.3479          |                  |        
+
+. 
+. *---- 6. Chart: weekly AbnPos coefficient over time
+. quietly summarize _b_abn_pos3
+
+. local m = r(mean)
+
+. twoway (bar _b_abn_pos3 block, barwidth(0.8)),                  ///
+>     yline(0, lcolor(black)) yline(`m', lpattern(dash))          ///
+>     ytitle("Weekly coefficient on AbnPos") xtitle("Week")       ///
+>     title("Attribution form: 104 weekly cross-sections")
+
+. graph export "fm_weekly_abnpos_same.png", replace width(2000)
+file fm_weekly_abnpos_same.png saved as PNG format
+
+. 
+. *---- 7. Save everything
+. export delimited using "fm_weekly_coefs_same.csv", replace
+file fm_weekly_coefs_same.csv saved
+
+. 
+. restore
+
+. 
+end of do-file
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_000009.tmp"
+
+. *---- week number -> calendar date (for the x-axis)
+. preserve
+
+. keep block block_start
+
+. duplicates drop
+
+Duplicates in terms of all variables
+
+(558,538 observations deleted)
+
+. gen wdate = date(block_start, "YMD")
+
+. format wdate %tdMon_CCYY
+
+. keep block wdate
+
+. tempfile dates
+
+. save `dates'
+file C:\Users\Richard\AppData\Local\Temp\ST_68b8_000002.tmp saved as .dta format
+
+. restore
+
+. 
+. *---- attribution form: one coefficient per week
+. preserve
+
+. statsby b_same=_b[abn_pos3] if block <= 104, by(block) clear: ///
+>     regress ret abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret_lag
+(running regress on estimation sample)
+
+      Command: regress ret abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret_lag if block <= 104
+       b_same: _b[abn_pos3]
+           By: block
+
+Statsby groups:
+..................................................    50
+..................................................   100
+....
+
+. tempfile same
+
+. save `same'
+file C:\Users\Richard\AppData\Local\Temp\ST_68b8_000004.tmp saved as .dta format
+
+. restore
+
+. 
+. *---- prediction form, then combine
+. preserve
+
+. statsby b_next=_b[abn_pos3] if block <= 103, by(block) clear: ///
+>     regress ret_lead abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret
+(running regress on estimation sample)
+
+      Command: regress ret_lead abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret if block <= 103
+       b_next: _b[abn_pos3]
+           By: block
+
+Statsby groups:
+..................................................    50
+..................................................   100
+...
+
+. merge 1:1 block using `same', nogenerate
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             1
+        from master                         0  
+        from using                          1  
+
+    Matched                               103  
+    -----------------------------------------
+
+. merge 1:1 block using `dates', keep(match) nogenerate
+
+    Result                      Number of obs
+    -----------------------------------------
+    Not matched                             0
+    Matched                               104  
+    -----------------------------------------
+
+. sort wdate
+
+. 
+. * in percentage points for readability
+. gen same_pp = 100*b_same
+
+. gen next_pp = 100*b_next
+(1 missing value generated)
+
+. quietly summarize same_pp
+
+. local ms = r(mean)
+
+. quietly summarize next_pp
+
+. local mn = r(mean)
+
+. 
+. *---- (a) two panels, each on its own scale
+. twoway line same_pp wdate, lcolor(navy)                                ///
+>     yline(0, lcolor(gs10) lpattern(solid))                             ///
+>     yline(`ms', lcolor(navy) lpattern(dash))                           ///
+>     ytitle("pp") xtitle("") title("Same week form")      ///
+>     tlabel(01mar2018 01sep2018 01mar2019 01sep2019 01feb2020, format(%tdMon_CCYY)) ///
+>     graphregion(color(white)) name(g1, replace)
+
+. 
+. twoway line next_pp wdate, lcolor(maroon)                              ///
+>     yline(0, lcolor(gs10) lpattern(solid))                             ///
+>     yline(`mn', lcolor(maroon) lpattern(dash))                         ///
+>     ytitle("pp") xtitle("") title("Next week form")       ///
+>     tlabel(01mar2018 01sep2018 01mar2019 01sep2019 01feb2020, format(%tdMon_CCYY)) ///
+>     graphregion(color(white)) name(g2, replace)
+
+. 
+. graph combine g1 g2, cols(1) xcommon imargin(small)                    ///
+>     xsize(8) ysize(6) iscale(1) graphregion(color(white))
+
+. graph export "fm_abnpos_timeseries_panels.pdf", replace
+file fm_abnpos_timeseries_panels.pdf saved as PDF format
+
+. 
+. export delimited using "fm_abnpos_weekly_both.csv", replace
+file fm_abnpos_weekly_both.csv saved
+
+. restore
+
+. 
+end of do-file
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_00000a.tmp"
+
+. * Same week
+. estimates restore attr
+(results attr are active now)
+
+. test abn_pos3 abn_neg3
+
+ ( 1)  abn_pos3 = 0
+ ( 2)  abn_neg3 = 0
+
+       F(  2,    95) =  307.69
+            Prob > F =    0.0000
+
+. 
+. * Next week
+. estimates restore pred
+(results pred are active now)
+
+. test abn_pos3 abn_neg3
+
+ ( 1)  abn_pos3 = 0
+ ( 2)  abn_neg3 = 0
+
+       F(  2,    94) =    1.84
+            Prob > F =    0.1651
+
+. 
+. asreg ret abn_pos3 abn_neg3 vol52 size_dv bm mom earn ret_lag if insample, fmb newey(4)   // avg R² = 0.052
+
+Fama-MacBeth Two-Step procedure (Newey SE)       Number of obs     =    247253
+(Newey-West adj. Std. Err. using lags(4))        Num. time periods =       104
+                                                 F(  8,    95)     =     87.04
+                                                 Prob > F          =    0.0000
+                                                 avg. R-squared    =    0.0520
+                                                 Adj. R-squared    =    0.0488
+------------------------------------------------------------------------------
+             |              Newey-FMB
+         ret | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    abn_pos3 |     .01112   .0005339    20.83   0.000     .0100602    .0121798
+    abn_neg3 |  -.0112799   .0008373   -13.47   0.000    -.0129421   -.0096177
+       vol52 |  -.0532429   .0628586    -0.85   0.399    -.1780329    .0715471
+     size_dv |  -.0000914   .0001903    -0.48   0.632    -.0004691    .0002863
+          bm |   -.002178      .0003    -7.26   0.000    -.0027736   -.0015824
+         mom |  -.0013839   .0033764    -0.41   0.683    -.0080869    .0053191
+        earn |  -.0012826   .0020298    -0.63   0.529    -.0053122     .002747
+     ret_lag |  -.0350708   .0067823    -5.17   0.000    -.0485354   -.0216062
+        cons |   .0035147   .0028671     1.23   0.223    -.0021771    .0092065
+------------------------------------------------------------------------------
+
+. asreg ret                   vol52 size_dv bm mom earn ret_lag if insample, fmb newey(4)   // avg R² = ?
+
+Fama-MacBeth Two-Step procedure (Newey SE)       Number of obs     =    247253
+(Newey-West adj. Std. Err. using lags(4))        Num. time periods =       104
+                                                 F(  6,    97)     =     13.50
+                                                 Prob > F          =    0.0000
+                                                 avg. R-squared    =    0.0429
+                                                 Adj. R-squared    =    0.0405
+------------------------------------------------------------------------------
+             |              Newey-FMB
+         ret | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+       vol52 |  -.0560727   .0637989    -0.88   0.382    -.1826959    .0705505
+     size_dv |  -.0000442     .00019    -0.23   0.817    -.0004213    .0003329
+          bm |  -.0022461   .0003048    -7.37   0.000     -.002851   -.0016412
+         mom |  -.0009961   .0033912    -0.29   0.770    -.0077266    .0057344
+        earn |   -.000825   .0021354    -0.39   0.700    -.0050632    .0034132
+     ret_lag |  -.0344185   .0067971    -5.06   0.000    -.0479088   -.0209282
+        cons |   .0032584   .0028896     1.13   0.262    -.0024767    .0089935
+------------------------------------------------------------------------------
+
+. 
+end of do-file
+
+. do "C:\Users\Richard\AppData\Local\Temp\STD68b8_00000b.tmp"
+
+. log close
+      name:  <unnamed>
+       log:  C:\Users\Richard\Downloads\ECO375 Term Project\Regression Stata\define_variables.log
+  log type:  text
+ closed on:   1 Dec 2026, 14:34:38
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
